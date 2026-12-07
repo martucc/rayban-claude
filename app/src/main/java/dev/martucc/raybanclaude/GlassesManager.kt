@@ -56,7 +56,9 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   private val _state = MutableStateFlow(State())
   val state: StateFlow<State> = _state.asStateFlow()
 
-  private val selector = AutoDeviceSelector()
+  // Lazy: AutoDeviceSelector richiede Wearables.initialize(), che avviene dopo i permessi
+  // Bluetooth. Crearlo nel costruttore faceva crashare l'app all'avvio.
+  private val selector by lazy { AutoDeviceSelector() }
   private var session: DeviceSession? = null
   private var sessionJobs = mutableListOf<Job>()
   private val cameraMutex = Mutex()
@@ -93,6 +95,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   fun unregister(activity: Activity) = Wearables.startUnregistration(activity)
 
   suspend fun refreshCameraPermission() {
+    if (!started) return
     Wearables.checkPermissionStatus(Permission.CAMERA)
         .onSuccess { status ->
           _state.value = _state.value.copy(cameraPermission = status == PermissionStatus.Granted)
@@ -106,6 +109,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
 
   /** Crea (o ricrea) la sessione col dispositivo se non ce n'e' una viva. */
   fun ensureSession() {
+    if (!started) return
     val current = session
     if (current != null && current.state.value !in TERMINAL_SESSION) return
     sessionJobs.forEach { it.cancel() }
@@ -137,6 +141,10 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
    */
   suspend fun takePhotoJpeg(): ByteArray? =
       cameraMutex.withLock {
+        if (!started) {
+          setError("Occhiali non ancora pronti: concedi il permesso Bluetooth all'app.")
+          return null
+        }
         if (_state.value.cameraPermission != true) {
           setError("Manca il permesso fotocamera degli occhiali: premi \"Autorizza fotocamera\".")
           return null
