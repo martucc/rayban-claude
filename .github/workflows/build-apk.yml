@@ -83,14 +83,17 @@ jobs:
         continue-on-error: true
         run: ./gradlew --no-daemon :app:recordPaparazziDebug
 
-      - name: Upload screenshots
-        if: always()
+      # Gli screenshot vanno sul branch ui-shots, cosi' si guardano senza scaricare artifact.
+      - name: Publish screenshots
         continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: app/src/test/snapshots/images/
-          if-no-files-found: ignore
+        run: |
+          [ -d app/src/test/snapshots/images ] || exit 0
+          mkdir -p /tmp/shots && cp app/src/test/snapshots/images/*.png /tmp/shots/
+          cd /tmp/shots
+          git init -q && git checkout -q -b ui-shots
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "Screenshot ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots
 
       - name: Build release APK
         run: ./gradlew --no-daemon assembleRelease
