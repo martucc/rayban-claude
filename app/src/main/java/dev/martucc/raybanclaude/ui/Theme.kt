@@ -79,8 +79,13 @@ fun AppTheme(content: @Composable () -> Unit) {
               error = Palette.Bad,
           ),
       typography = AppTypography,
-      content = content,
-  )
+  ) {
+    // Testo chiaro di default anche fuori dalle Surface (altrimenti Compose usa il nero).
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides Palette.Text,
+        content = content,
+    )
+  }
 }
 
 /** Pannello con bordo sottile e leggera sfumatura: la "card" dell'app. */

@@ -89,7 +89,7 @@ fun Orb(phase: Phase, size: Dp = 200.dp, onClick: () -> Unit) {
     val sphereR = r * 0.40f * breathe * (if (phase == Phase.SPEAKING) 1f + 0.05f * sin(fast * 6 * PI.toFloat()) else 1f)
     drawCircle(
         Brush.radialGradient(
-            listOf(Color(0xFFFFE3D2), core, core.copy(alpha = 0.85f), Color(0xFF3A1A10)),
+            listOf(Color(0xFFFFE3D2), core, core.copy(alpha = 0.9f), Color(0xFF5A2817)),
             center = Offset(c.x - sphereR * 0.35f, c.y - sphereR * 0.4f),
             radius = sphereR * 1.6f,
         ),
