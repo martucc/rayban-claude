@@ -343,6 +343,8 @@ object Assistant {
    */
   fun announce(text: String, followUpContext: String? = null) {
     if (!initialized) return
+    // Solo negli occhiali: non leggo messaggi privati dalla cassa del telefono.
+    if (!router.glassesAvailable()) return
     if (wakeJob?.isActive == true) {
       announcements.trySend(WakeEvent.Announce(text, followUpContext))
     } else if (sessionJob?.isActive != true) {
