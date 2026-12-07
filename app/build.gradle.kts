@@ -89,4 +89,7 @@ dependencies {
   implementation(libs.mwdat.core)
   implementation(libs.mwdat.camera)
   implementation(libs.anthropic.java)
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.okhttp)
+  implementation(libs.vosk.android)
 }

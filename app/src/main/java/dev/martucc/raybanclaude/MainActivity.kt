@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
-import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.types.Permission
@@ -17,7 +16,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-  private val vm: MainViewModel by viewModels()
+  private val glasses get() = Assistant.glasses
 
   private val androidPermissions =
       registerForActivityResult(RequestMultiplePermissions()) { result ->
@@ -28,17 +27,17 @@ class MainActivity : ComponentActivity() {
   private val glassesCameraPermission =
       registerForActivityResult(Wearables.RequestPermissionContract()) { result ->
         val status = result.getOrDefault(PermissionStatus.Denied)
-        vm.glasses.onCameraPermissionResult(status == PermissionStatus.Granted)
+        glasses.onCameraPermissionResult(status == PermissionStatus.Granted)
       }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    Assistant.init(this)
     enableEdgeToEdge()
     setContent {
       MainScreen(
-          vm = vm,
-          onRegister = { vm.glasses.register(this) },
-          onUnregister = { vm.glasses.unregister(this) },
+          onRegister = { glasses.register(this) },
+          onUnregister = { glasses.unregister(this) },
           onRequestCamera = { glassesCameraPermission.launch(Permission.CAMERA) },
       )
     }
@@ -51,22 +50,22 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.BLUETOOTH,
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS,
         )
     )
-    if (sdkInitialized) lifecycleScope.launch { vm.glasses.refreshCameraPermission() }
+    if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
   }
 
   private fun initSdk() {
-    if (sdkInitialized) {
-      vm.onSdkReady()
-      return
+    if (!sdkInitialized) {
+      Wearables.initialize(applicationContext)
+          .onSuccess { sdkInitialized = true }
+          .onFailure { error, _ -> Log.e("MainActivity", "DAT init: ${error.description}") }
     }
-    Wearables.initialize(applicationContext)
-        .onSuccess {
-          sdkInitialized = true
-          vm.onSdkReady()
-        }
-        .onFailure { error, _ -> Log.e("MainActivity", "DAT init: ${error.description}") }
+    if (!sdkInitialized) return
+    glasses.start()
+    // Riaccende "Hey Claude" se era attivo (il servizio va avviato con l'app in primo piano).
+    if (Assistant.store.wakeWordEnabled) Assistant.setWakeEnabled(true)
   }
 
   companion object {

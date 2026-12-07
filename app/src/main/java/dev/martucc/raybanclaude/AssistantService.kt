@@ -1,0 +1,83 @@
+package dev.martucc.raybanclaude
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+
+/**
+ * Servizio in primo piano: tiene vivo l'ascolto di "Hey Claude" anche con lo schermo spento o
+ * l'app in background. La notifica fissa e' obbligatoria per Android (e ti ricorda che il
+ * microfono e' attivo).
+ */
+class AssistantService : Service() {
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action == ACTION_STOP) {
+      Assistant.init(this)
+      Assistant.setWakeEnabled(false)
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    Assistant.init(this)
+    ServiceCompat.startForeground(
+        this,
+        NOTIFICATION_ID,
+        buildNotification(),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+    )
+    Assistant.startWakeLoop()
+    return START_STICKY
+  }
+
+  override fun onDestroy() {
+    Assistant.stopWakeLoop()
+    super.onDestroy()
+  }
+
+  private fun buildNotification(): Notification {
+    val nm = getSystemService(NotificationManager::class.java)
+    nm.createNotificationChannel(
+        NotificationChannel(CHANNEL, "Hey Claude", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Ascolto della parola di attivazione"
+        }
+    )
+    val open =
+        PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    val stop =
+        PendingIntent.getService(
+            this,
+            1,
+            Intent(this, AssistantService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+    return NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_stat_glasses)
+        .setContentTitle("Claude ti ascolta")
+        .setContentText("Di' \"Hey Claude\" per parlare")
+        .setOngoing(true)
+        .setContentIntent(open)
+        .addAction(0, "Ferma", stop)
+        .build()
+  }
+
+  companion object {
+    private const val CHANNEL = "wake"
+    private const val NOTIFICATION_ID = 1
+    private const val ACTION_STOP = "dev.martucc.raybanclaude.STOP"
+  }
+}
