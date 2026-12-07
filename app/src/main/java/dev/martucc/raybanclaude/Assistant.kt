@@ -137,6 +137,13 @@ object Assistant {
     device = DeviceControls(appContext)
     toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders)
     Reminders.ensureChannel(appContext)
+    if (speaker.neural.crashedLastTime()) {
+      // L'ultima volta la voce neurale ha fatto chiudere l'app: torno alla voce di Android.
+      store.voiceEngine = SecureStore.ENGINE_ANDROID
+      _ui.update {
+        it.copy(error = "La voce naturale ha dato problemi sul tuo telefono: per ora uso la voce di Android. La puoi riprovare nelle impostazioni.")
+      }
+    }
     refreshSettings()
     prepareVoice(onlyUnmetered = true)
   }
