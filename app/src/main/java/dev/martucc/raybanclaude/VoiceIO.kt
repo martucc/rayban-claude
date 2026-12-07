@@ -12,6 +12,14 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import android.media.MediaPlayer
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import android.util.Log
 import java.util.Locale
 import java.util.UUID
@@ -158,21 +166,49 @@ class Listener(private val context: Context) {
   }
 }
 
-/** Sintesi vocale di Android, in italiano. */
-class Speaker(context: Context) {
+/**
+ * Voce di Claude. Con una chiave ElevenLabs usa le loro voci neurali (molto piu' umane),
+ * altrimenti la sintesi vocale di Android con la voce italiana scelta nelle impostazioni.
+ */
+class Speaker(context: Context, private val store: SecureStore) {
+  private val appContext = context.applicationContext
   @Volatile private var ready = false
   private lateinit var tts: TextToSpeech
+  private val tone = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) }.getOrNull()
+  private val http = OkHttpClient()
+  @Volatile private var player: MediaPlayer? = null
 
   init {
     tts =
-        TextToSpeech(context.applicationContext) { status ->
+        TextToSpeech(appContext) { status ->
           if (status == TextToSpeech.SUCCESS) {
             tts.language = Locale.ITALIAN
             ready = true
+            applyAndroidVoice()
           }
         }
   }
-  private val tone = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) }.getOrNull()
+
+  /** Voci italiane installate sul telefono: (nome tecnico, etichetta). */
+  fun italianVoices(): List<Pair<String, String>> {
+    if (!ready) return emptyList()
+    return runCatching {
+          tts.voices
+              .filter { it.locale.language == "it" }
+              .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
+              .map { v ->
+                val net = if (v.isNetworkConnectionRequired) " · online" else ""
+                v.name to "${v.name.substringAfter("it-it-").substringBefore("-local")}$net"
+              }
+        }
+        .getOrDefault(emptyList())
+  }
+
+  fun applyAndroidVoice() {
+    if (!ready) return
+    val wanted = store.androidVoice ?: return
+    runCatching { tts.voices.firstOrNull { it.name == wanted }?.let { tts.voice = it } }
+  }
 
   /** Bip breve: "ti sto ascoltando". */
   fun beep() {
@@ -181,18 +217,81 @@ class Speaker(context: Context) {
 
   suspend fun speak(text: String, overCall: Boolean) {
     if (text.isBlank()) return
+    val key = store.elevenKey
+    if (key != null) {
+      val ok = runCatching { speakEleven(text, key, overCall) }
+      if (ok.isSuccess) return
+      Log.w(TAG, "ElevenLabs fallito, uso la voce Android", ok.exceptionOrNull())
+    }
+    speakAndroid(text, overCall)
+  }
+
+  private fun attributes(overCall: Boolean) =
+      AudioAttributes.Builder()
+          .setUsage(
+              if (overCall) AudioAttributes.USAGE_VOICE_COMMUNICATION
+              else AudioAttributes.USAGE_ASSISTANT
+          )
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+
+  private suspend fun speakEleven(text: String, key: String, overCall: Boolean) {
+    val file = File(appContext.cacheDir, "voice.mp3")
+    withContext(Dispatchers.IO) {
+      val body =
+          JSONObject()
+              .put("text", text)
+              .put("model_id", ELEVEN_MODEL)
+              .put("language_code", "it")
+              .toString()
+              .toRequestBody("application/json".toMediaType())
+      val req =
+          Request.Builder()
+              .url(
+                  "https://api.elevenlabs.io/v1/text-to-speech/${store.elevenVoiceId}/stream" +
+                      "?output_format=mp3_44100_128"
+              )
+              .header("xi-api-key", key)
+              .post(body)
+              .build()
+      http.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) error("ElevenLabs HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+        file.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) }
+      }
+    }
+    withContext(Dispatchers.Main) {
+      suspendCancellableCoroutine { cont ->
+        val mp = MediaPlayer()
+        player = mp
+        mp.setAudioAttributes(attributes(overCall))
+        mp.setDataSource(file.absolutePath)
+        mp.setOnCompletionListener {
+          it.release()
+          player = null
+          if (cont.isActive) cont.resume(Unit)
+        }
+        mp.setOnErrorListener { p, _, _ ->
+          p.release()
+          player = null
+          if (cont.isActive) cont.resume(Unit)
+          true
+        }
+        mp.prepare()
+        mp.start()
+        cont.invokeOnCancellation {
+          runCatching { mp.stop() }
+          runCatching { mp.release() }
+          player = null
+        }
+      }
+    }
+  }
+
+  private suspend fun speakAndroid(text: String, overCall: Boolean) {
     // Aspetta l'inizializzazione del motore TTS (di solito istantanea).
     withTimeoutOrNull(3_000) { while (!ready) delay(50) }
     if (!ready) return
-    tts.setAudioAttributes(
-        AudioAttributes.Builder()
-            .setUsage(
-                if (overCall) AudioAttributes.USAGE_VOICE_COMMUNICATION
-                else AudioAttributes.USAGE_ASSISTANT
-            )
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
-    )
+    tts.setAudioAttributes(attributes(overCall))
     suspendCancellableCoroutine { cont ->
       val id = UUID.randomUUID().toString()
       tts.setOnUtteranceProgressListener(
@@ -218,10 +317,19 @@ class Speaker(context: Context) {
     }
   }
 
-  fun stop() = tts.stop()
+  fun stop() {
+    tts.stop()
+    player?.let { runCatching { it.stop() } }
+  }
 
   fun shutdown() {
     tts.shutdown()
     tone?.release()
+  }
+
+  companion object {
+    private const val TAG = "Speaker"
+    // Bassa latenza e italiano supportato.
+    private const val ELEVEN_MODEL = "eleven_flash_v2_5"
   }
 }

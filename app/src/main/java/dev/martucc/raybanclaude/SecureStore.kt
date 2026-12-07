@@ -19,15 +19,38 @@ class SecureStore(context: Context) {
   private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
   var apiKey: String?
-    get() = prefs.getString(KEY_API, null)?.let { runCatching { decrypt(it) }.getOrNull() }
-    set(value) {
-      prefs
-          .edit()
-          .apply {
-            if (value.isNullOrBlank()) remove(KEY_API) else putString(KEY_API, encrypt(value.trim()))
-          }
-          .apply()
-    }
+    get() = getSecret(KEY_API)
+    set(value) = putSecret(KEY_API, value)
+
+  /** Chiave ElevenLabs (opzionale): se c'e', la voce di Claude usa ElevenLabs. */
+  var elevenKey: String?
+    get() = getSecret(KEY_ELEVEN)
+    set(value) = putSecret(KEY_ELEVEN, value)
+
+  var elevenVoiceId: String
+    get() = prefs.getString(KEY_ELEVEN_VOICE, DEFAULT_ELEVEN_VOICE) ?: DEFAULT_ELEVEN_VOICE
+    set(value) =
+        prefs.edit().putString(KEY_ELEVEN_VOICE, value.trim().ifEmpty { DEFAULT_ELEVEN_VOICE }).apply()
+
+  /** Nome della voce Android scelta (null = predefinita del motore). */
+  var androidVoice: String?
+    get() = prefs.getString(KEY_ANDROID_VOICE, null)
+    set(value) = prefs.edit().putString(KEY_ANDROID_VOICE, value).apply()
+
+  /** "Hey Claude" sempre in ascolto. */
+  var wakeWordEnabled: Boolean
+    get() = prefs.getBoolean(KEY_WAKE, false)
+    set(value) = prefs.edit().putBoolean(KEY_WAKE, value).apply()
+
+  private fun getSecret(key: String): String? =
+      prefs.getString(key, null)?.let { runCatching { decrypt(it) }.getOrNull() }
+
+  private fun putSecret(key: String, value: String?) {
+    prefs
+        .edit()
+        .apply { if (value.isNullOrBlank()) remove(key) else putString(key, encrypt(value.trim())) }
+        .apply()
+  }
 
   var model: String
     get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
@@ -81,11 +104,17 @@ class SecureStore(context: Context) {
 
   companion object {
     const val DEFAULT_MODEL = "claude-opus-5-5"
+    // Voce maschile calda multilingue della libreria ElevenLabs; cambiabile nelle impostazioni.
+    const val DEFAULT_ELEVEN_VOICE = "JBFqnCBsd6RMkjVDRZzb"
     private const val ALIAS = "raybanclaude_api_key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val KEY_API = "api_key_enc"
     private const val KEY_MODEL = "model"
     private const val KEY_EFFORT = "effort"
     private const val KEY_CONVO = "conversation_mode"
+    private const val KEY_ELEVEN = "eleven_key_enc"
+    private const val KEY_ELEVEN_VOICE = "eleven_voice"
+    private const val KEY_ANDROID_VOICE = "android_voice"
+    private const val KEY_WAKE = "wake_word"
   }
 }
