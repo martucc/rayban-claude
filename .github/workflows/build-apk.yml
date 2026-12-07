@@ -78,6 +78,20 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/
           ls -la app/src/main/jniLibs/arm64-v8a
 
+      # Screenshot della grafica (non blocca la build se fallisce).
+      - name: UI screenshots
+        continue-on-error: true
+        run: ./gradlew --no-daemon :app:recordPaparazziDebug
+
+      - name: Upload screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/src/test/snapshots/images/
+          if-no-files-found: ignore
+
       - name: Build release APK
         run: ./gradlew --no-daemon assembleRelease
 

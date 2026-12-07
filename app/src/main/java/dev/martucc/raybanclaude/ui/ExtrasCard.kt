@@ -38,6 +38,9 @@ import dev.martucc.raybanclaude.NotificationWatcher
 private data class Extra(val title: String, val why: String, val granted: Boolean, val intent: (Context) -> Intent)
 
 private fun extras(context: Context): List<Extra> =
+    runCatching { extrasUnsafe(context) }.getOrDefault(emptyList())
+
+private fun extrasUnsafe(context: Context): List<Extra> =
     listOf(
         Extra("Accesso alle notifiche", "Per leggerti i messaggi e rispondere a voce", NotificationWatcher.isEnabled(context)) {
           Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

@@ -299,7 +299,7 @@ private fun VoicePanel(ui: Assistant.UiState) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       NeuralVoice.VOICES.forEach { v ->
         val selected = ui.voiceEngine == SecureStore.ENGINE_PIPER && ui.piperVoice == v.id
-        val downloaded = Assistant.speaker.neural.isDownloaded(v.id)
+        val downloaded = runCatching { Assistant.speaker.neural.isDownloaded(v.id) }.getOrDefault(false)
         VoiceOption(
             title = v.label,
             subtitle =
@@ -323,7 +323,7 @@ private fun VoicePanel(ui: Assistant.UiState) {
       }
     }
     if (ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
-      val voices = remember { Assistant.speaker.italianVoices() }
+      val voices = remember { runCatching { Assistant.speaker.italianVoices() }.getOrDefault(emptyList()) }
       if (voices.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
