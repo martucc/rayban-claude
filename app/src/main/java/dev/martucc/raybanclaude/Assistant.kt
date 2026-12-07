@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Il cuore dell'app, unico per tutto il processo: lo usano sia la schermata sia il servizio in
@@ -76,6 +77,10 @@ object Assistant {
   private lateinit var listener: Listener
   private lateinit var brain: ClaudeBrain
   private lateinit var wake: WakeWordDetector
+  private lateinit var phone: PhoneActions
+  private lateinit var location: LocationHelper
+  /** Dopo una telefonata la conversazione si chiude e si aspetta la fine della chiamata. */
+  private var callStarted = false
 
   private val _ui = MutableStateFlow(UiState())
   val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -96,6 +101,8 @@ object Assistant {
     speaker = Speaker(appContext, store)
     brain = ClaudeBrain(store)
     wake = WakeWordDetector(appContext)
+    phone = PhoneActions(appContext)
+    location = LocationHelper(appContext)
     refreshSettings()
   }
 
@@ -179,8 +186,16 @@ object Assistant {
     store.wakeWordEnabled = on
     refreshSettings()
     val intent = Intent(appContext, AssistantService::class.java)
-    if (on) ContextCompat.startForegroundService(appContext, intent)
-    else appContext.stopService(intent)
+    runCatching {
+          if (on) ContextCompat.startForegroundService(appContext, intent)
+          else appContext.stopService(intent)
+        }
+        .onFailure { e ->
+          Log.e(TAG, "service", e)
+          store.wakeWordEnabled = false
+          refreshSettings()
+          _ui.update { it.copy(error = "Non riesco ad avviare \"Hey Claude\": ${e.message}") }
+        }
   }
 
   /** Chiamato dal servizio. */
@@ -217,7 +232,7 @@ object Assistant {
       }
     } catch (e: CancellationException) {
       throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
       Log.e(TAG, "wake loop", e)
       _ui.update { it.copy(error = "Hey Claude: ${e.message}", modelDownload = null) }
       setWakeEnabled(false)
@@ -270,11 +285,18 @@ object Assistant {
           break
         }
         handleQuestion(heard)
+        if (callStarted) {
+          callStarted = false
+          router.release()
+          setPhase(Phase.IDLE, "In chiamata…")
+          phone.awaitCallEnd()
+          break
+        }
         if (!store.conversationMode) break
       }
     } catch (e: CancellationException) {
       throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
       Log.e(TAG, "conversation", e)
       _ui.update { it.copy(error = e.message ?: e.toString()) }
     } finally {
@@ -292,12 +314,19 @@ object Assistant {
         try {
           brain.ask(
               question,
-              look = {
-                say("Guardo.")
-                val jpeg = glasses.takePhotoJpeg()
-                if (jpeg != null) photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-                jpeg
-              },
+              tools =
+                  object : ClaudeBrain.Tools {
+                    override suspend fun look(): ByteArray? {
+                      say("Guardo.")
+                      val jpeg = glasses.takePhotoJpeg()
+                      if (jpeg != null) photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                      return jpeg
+                    }
+
+                    override suspend fun call(name: String): String = callWithCountdown(name)
+
+                    override suspend fun location(): String? = location.current()?.describe()
+                  },
               status = { s -> _ui.update { it.copy(status = s) } },
           )
         } catch (e: CancellationException) {
@@ -321,6 +350,31 @@ object Assistant {
   }
 
   /**
+   * "Chiamo mamma" → 3 secondi di ascolto → se non dice "annulla" parte la chiamata.
+   * Niente conferma esplicita, come chiesto.
+   */
+  private suspend fun callWithCountdown(name: String): String {
+    if (!phone.canCall()) {
+      return "Permessi rubrica/telefono non concessi: digli di aprire l'app e consentirli."
+    }
+    val contact = phone.findContact(name) ?: return "Nessun contatto trovato per \"$name\"."
+    say("Chiamo ${contact.name}.")
+    router.routeToGlasses()
+    setPhase(Phase.LISTENING, "Chiamo ${contact.name}… (di' \"annulla\")")
+    val heard =
+        withTimeoutOrNull(CALL_COUNTDOWN_MS) { listener.listenOnce { p -> _ui.update { it.copy(partial = p) } } }
+    _ui.update { it.copy(partial = "") }
+    listener.cancel()
+    if (heard != null && heard.lowercase().split(Regex("\\W+")).any { it in CANCEL_WORDS }) {
+      return "L'utente ha detto \"annulla\": ${contact.name} era il contatto sbagliato. Chiedigli chi intendeva."
+    }
+    router.release()
+    phone.placeCall(contact.number)
+    callStarted = true
+    return "Chiamata a ${contact.name} avviata."
+  }
+
+  /**
    * Parla in qualita' "musica" (A2DP) invece che "telefonata" (SCO, 16 kHz mono): la voce
    * suona molto piu' naturale. Si stacca il microfono degli occhiali prima di parlare.
    */
@@ -339,4 +393,6 @@ object Assistant {
       _ui.update { it.copy(phase = phase, status = status) }
 
   private const val SCO_RELEASE_MS = 500L
+  private const val CALL_COUNTDOWN_MS = 3_500L
+  private val CANCEL_WORDS = setOf("annulla", "no", "aspetta", "fermo", "stop", "sbagliato")
 }
