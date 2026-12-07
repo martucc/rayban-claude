@@ -13,6 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -118,6 +120,7 @@ fun HomeScreen(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(ui: Assistant.UiState, glasses: GlassesManager.State) {
   Row(
@@ -127,18 +130,18 @@ private fun Header(ui: Assistant.UiState, glasses: GlassesManager.State) {
     Column(Modifier.weight(1f)) {
       Text("Claude", style = MaterialTheme.typography.headlineSmall)
       Spacer(Modifier.height(6.dp))
-      Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val glassesOk = glasses.registration == RegistrationState.REGISTERED && glasses.hasDevice
         StatusChip(
             when {
               glasses.session == DeviceSessionState.STARTED -> "Occhiali pronti"
-              glassesOk -> "Occhiali collegati"
+              glassesOk -> "Occhiali"
               glasses.registration == RegistrationState.REGISTERED -> "Occhiali spenti"
               else -> "Occhiali scollegati"
             },
             if (glassesOk) Palette.Good else Palette.Warn,
         )
-        StatusChip(if (ui.wakeEnabled) "Hey Claude attivo" else "Hey Claude spento", if (ui.wakeEnabled) Palette.Good else Palette.TextFaint)
+        StatusChip(if (ui.wakeEnabled) "Hey Claude" else "Hey Claude spento", if (ui.wakeEnabled) Palette.Good else Palette.TextFaint)
         StatusChip(
             when {
               ui.voiceEngine == SecureStore.ENGINE_PIPER && ui.piperReady -> "Voce naturale"

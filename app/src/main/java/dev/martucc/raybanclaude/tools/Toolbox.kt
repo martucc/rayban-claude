@@ -50,6 +50,7 @@ class Toolbox(
   private val device = DeviceControls(ctx)
   private val launcher = AppLauncher(ctx)
   private val places = ctx.getSharedPreferences("places", Context.MODE_PRIVATE)
+  private val info = dev.martucc.raybanclaude.InfoSources()
 
   fun all(): List<AgentTool> =
       listOf(
@@ -77,7 +78,42 @@ class Toolbox(
           expense,
           expensesSummary,
           translator,
+          weather,
+          news,
       )
+
+  // ---------------------------------------------------------------- Meteo e notizie
+
+  private val weather =
+      AgentTool(
+          "meteo",
+          "Meteo aggiornato in tempo reale (ora, prossime ore, oggi, domani, dopodomani) da Open-Meteo. " +
+              "Senza 'luogo' usa la posizione GPS del telefono. Preferiscilo sempre alla ricerca web per il meteo.",
+          listOf(str("luogo", "Citta' o indirizzo, solo se diverso da dove si trova")),
+          status = "Guardo il meteo…",
+      ) { a ->
+        val where = a.str("luogo")
+        val (lat, lon, label) =
+            if (where != null) {
+              val c = location.forward(where) ?: return@AgentTool fail("Non trovo \"$where\".")
+              Triple(c.first, c.second, where)
+            } else {
+              val here = location.current() ?: return@AgentTool fail("Posizione del telefono non disponibile.")
+              Triple(here.lat, here.lon, here.city ?: here.address)
+            }
+        ok(info.weather(lat, lon, label))
+      }
+
+  private val news =
+      AgentTool(
+          "notizie",
+          "Titoli delle notizie di oggi da ANSA e Google News Italia. Con 'argomento' cerca le notizie " +
+              "degli ultimi due giorni su quel tema. Preferiscilo alla ricerca web per le notizie.",
+          listOf(str("argomento", "Tema, es. calcio, Ravenna, tecnologia (vuoto = prima pagina)"), int("quante", "Quante, predefinito 8")),
+          status = "Leggo le notizie…",
+      ) { a ->
+        ok(info.news(a.str("argomento"), (a.int("quante") ?: 8).coerceIn(1, 15)))
+      }
 
   // ---------------------------------------------------------------- Vista
 

@@ -12,7 +12,11 @@ import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.BufferedInputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -89,6 +93,7 @@ class NeuralVoice(context: Context) {
         File(dir(id), "$id.onnx.ok").writeText("ok")
       }
 
+  @Synchronized
   private fun engine(id: String): OfflineTts {
     tts?.let { if (loadedId == id) return it }
     tts?.release()
@@ -113,7 +118,7 @@ class NeuralVoice(context: Context) {
                 ),
             maxNumSentences = 1,
         )
-    return OfflineTts(config = config).also {
+    return guarded { OfflineTts(config = config) }.also {
       tts = it
       loadedId = id
     }
@@ -148,19 +153,35 @@ class NeuralVoice(context: Context) {
                 .build()
         track = t
         stopRequested = false
-        var written = 0
+        var written = 0L
+        // Frase per frase: genera la prossima mentre suona quella prima. Niente callback
+        // nativa (con le lambda di Kotlin 2 la JNI di sherpa-onnx faceva crashare l'app).
+        val sentences = splitSentences(text)
+        val queue = Channel<FloatArray>(capacity = 2)
         try {
-          t.play()
-          engine.generateWithCallback(text = text, sid = 0, speed = 1.0f) { samples ->
-            if (stopRequested) return@generateWithCallback 0
-            t.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-            written += samples.size
-            if (stopRequested) 0 else 1
-          }
-          // Aspetta che il buffer finisca di suonare.
-          while (!stopRequested && t.playbackHeadPosition < written) {
-            ensureActive()
-            Thread.sleep(30)
+          coroutineScope {
+            launch(Dispatchers.Default) {
+              try {
+                for (sentence in sentences) {
+                  if (stopRequested) break
+                  val audio = guarded { engine.generate(text = sentence, sid = 0, speed = 1.0f) }
+                  if (audio.samples.isNotEmpty()) queue.send(audio.samples)
+                }
+              } finally {
+                queue.close()
+              }
+            }
+            t.play()
+            for (samples in queue) {
+              if (stopRequested) break
+              t.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+              written += samples.size
+            }
+            // Aspetta che il buffer finisca di suonare.
+            while (!stopRequested && t.playbackHeadPosition < written) {
+              ensureActive()
+              delay(30)
+            }
           }
         } finally {
           runCatching { t.stop() }
@@ -168,6 +189,34 @@ class NeuralVoice(context: Context) {
           track = null
         }
       }
+
+  /**
+   * Segna su disco che stiamo dentro il codice nativo: se il processo muore li', al riavvio
+   * l'app torna alla voce di Android invece di crashare a ogni frase.
+   */
+  private inline fun <T> guarded(block: () -> T): T {
+    guard.writeText(System.currentTimeMillis().toString())
+    try {
+      return block()
+    } finally {
+      guard.delete()
+    }
+  }
+
+  private val guard = File(ctx.filesDir, "piper_in_use")
+
+  /** True se l'ultima volta il processo e' morto dentro la voce neurale. */
+  fun crashedLastTime(): Boolean = guard.exists().also { if (it) guard.delete() }
+
+  private fun splitSentences(text: String): List<String> {
+    val parts = text.split(Regex("(?<=[.!?;:])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+    // Unisce frasi troppo corte, cosi' l'intonazione resta naturale.
+    val out = mutableListOf<String>()
+    for (p in parts) {
+      if (out.isNotEmpty() && out.last().length < 40) out[out.size - 1] = out.last() + " " + p else out += p
+    }
+    return out.ifEmpty { listOf(text) }
+  }
 
   fun stop() {
     stopRequested = true
