@@ -93,7 +93,7 @@ class Listener(private val context: Context) {
   private var recognizer: SpeechRecognizer? = null
 
   /** Ascolta una frase. Restituisce il testo, oppure null se non ha sentito niente. */
-  suspend fun listenOnce(onPartial: (String) -> Unit = {}): String? =
+  suspend fun listenOnce(language: String = "it-IT", onPartial: (String) -> Unit = {}): String? =
       withContext(Dispatchers.Main) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
           throw IllegalStateException("Riconoscimento vocale non disponibile sul telefono")
@@ -142,7 +142,7 @@ class Listener(private val context: Context) {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "it-IT")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 // Concedi una pausa per pensare prima di chiudere la frase.

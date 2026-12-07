@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
   override fun onStart() {
     super.onStart()
     if (safeMode) return
+    Assistant.isInForeground = true
     androidPermissions.launch(
         arrayOf(
             Manifest.permission.BLUETOOTH,
@@ -70,9 +71,17 @@ class MainActivity : ComponentActivity() {
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.WRITE_CALENDAR,
+            Manifest.permission.SEND_SMS,
         )
     )
     if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
+  }
+
+  override fun onStop() {
+    Assistant.isInForeground = false
+    super.onStop()
   }
 
   private fun initSdk() {

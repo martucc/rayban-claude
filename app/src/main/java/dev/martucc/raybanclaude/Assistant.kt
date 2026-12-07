@@ -10,6 +10,10 @@ import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
+import android.app.NotificationManager
+import android.media.AudioManager
+import dev.martucc.raybanclaude.tools.Toolbox
+import dev.martucc.raybanclaude.tools.VoiceUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +61,7 @@ object Assistant {
       val effort: String = "low",
       val elevenVoiceId: String = SecureStore.DEFAULT_ELEVEN_VOICE,
       val androidVoice: String? = null,
+      val readMessages: Boolean = true,
       val modelDownload: Int? = null,
       val error: String? = null,
   )
@@ -79,8 +84,28 @@ object Assistant {
   private lateinit var wake: WakeWordDetector
   private lateinit var phone: PhoneActions
   private lateinit var location: LocationHelper
+  private lateinit var memory: MemoryStore
+  private lateinit var reminders: Reminders
+  private lateinit var toolbox: Toolbox
+  private lateinit var device: DeviceControls
   /** Dopo una telefonata la conversazione si chiude e si aspetta la fine della chiamata. */
   private var callStarted = false
+  /** Foto scattata durante la domanda corrente (per la cronologia nell'app). */
+  private var currentPhoto: Bitmap? = null
+  /** Traduttore da avviare dopo la risposta corrente: (codice lingua, nome). */
+  private var pendingTranslator: Pair<String, String>? = null
+  /** Contesto da aggiungere alla prossima domanda (es. il messaggio appena letto). */
+  private var pendingContext: String? = null
+  /** La schermata dell'app e' visibile (si possono aprire altre app senza permessi extra). */
+  @Volatile var isInForeground = false
+
+  private sealed interface WakeEvent {
+    data object Wake : WakeEvent
+    data object Music : WakeEvent
+    data class Announce(val text: String, val context: String?) : WakeEvent
+  }
+
+  private val announcements = Channel<WakeEvent.Announce>(Channel.BUFFERED)
 
   private val _ui = MutableStateFlow(UiState())
   val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -103,6 +128,11 @@ object Assistant {
     wake = WakeWordDetector(appContext)
     phone = PhoneActions(appContext)
     location = LocationHelper(appContext)
+    memory = MemoryStore.get(appContext)
+    reminders = Reminders(appContext)
+    device = DeviceControls(appContext)
+    toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders)
+    Reminders.ensureChannel(appContext)
     refreshSettings()
   }
 
@@ -117,6 +147,7 @@ object Assistant {
             effort = store.effort,
             elevenVoiceId = store.elevenVoiceId,
             androidVoice = store.androidVoice,
+            readMessages = store.readMessages,
         )
       }
 
@@ -138,6 +169,11 @@ object Assistant {
     store.effort = effort
     store.conversationMode = conversationMode
     speaker.applyAndroidVoice()
+    refreshSettings()
+  }
+
+  fun setReadMessages(on: Boolean) {
+    store.readMessages = on
     refreshSettings()
   }
 
@@ -220,13 +256,23 @@ object Assistant {
         _ui.update { it.copy(modelDownload = null) }
       }
       while (true) {
-        router.routeToGlasses()
-        setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
-        val triggered = waitForWakeOrButton()
-        if (!triggered) continue
-        val job = scope.launch { conversation() }
-        sessionJob = job
-        job.join()
+        val event =
+            if (device.musicActive) {
+              // Il microfono degli occhiali (SCO) interromperebbe la musica: aspetto la pausa.
+              router.release()
+              setPhase(Phase.WAITING_WAKE, "Musica in corso: mettila in pausa (tocca gli occhiali) e di' \"Hey Claude\"")
+              waitWhileMusic()
+            } else {
+              router.routeToGlasses()
+              setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
+              waitForWakeOrButton()
+            }
+        when (event) {
+          null,
+          WakeEvent.Music -> continue
+          WakeEvent.Wake -> runSession { conversation() }
+          is WakeEvent.Announce -> runSession { announceAndListen(event) }
+        }
         // Dopo una risposta lascia respirare il Bluetooth prima di riaprire il microfono.
         delay(300)
       }
@@ -241,23 +287,102 @@ object Assistant {
     }
   }
 
-  private suspend fun waitForWakeOrButton(): Boolean = coroutineScope {
-    val heard = async { wake.awaitWakeWord(WakeWordDetector.scoInput(appContext)) }
+  private suspend fun runSession(block: suspend () -> Unit) {
+    val job = scope.launch { block() }
+    sessionJob = job
+    job.join()
+  }
+
+  /** Attende "Hey Claude", il bottone, un annuncio, oppure che parta la musica. */
+  private suspend fun waitForWakeOrButton(): WakeEvent? = coroutineScope {
+    val heard = async { if (wake.awaitWakeWord(WakeWordDetector.scoInput(appContext))) WakeEvent.Wake else null }
     val pressed = async {
       manualTrigger.receive()
-      true
+      WakeEvent.Wake
     }
-    val result = select {
+    val announce = async { announcements.receive() }
+    val music = async {
+      while (!device.musicActive) delay(1_000)
+      WakeEvent.Music
+    }
+    val result: WakeEvent? = select {
       heard.onAwait { it }
       pressed.onAwait { it }
+      announce.onAwait { it }
+      music.onAwait { it }
     }
     coroutineContext.cancelChildren()
     result
   }
 
+  /** Con la musica accesa: si parla solo col bottone o per gli annunci. */
+  private suspend fun waitWhileMusic(): WakeEvent? = coroutineScope {
+    val pressed = async {
+      manualTrigger.receive()
+      WakeEvent.Wake
+    }
+    val announce = async { announcements.receive() }
+    val stopped = async {
+      while (device.musicActive) delay(1_000)
+      null
+    }
+    val result: WakeEvent? = select {
+      pressed.onAwait { it }
+      announce.onAwait { it }
+      stopped.onAwait { it }
+    }
+    coroutineContext.cancelChildren()
+    result
+  }
+
+  // ---------- Annunci (promemoria, messaggi in arrivo) ----------
+
+  /**
+   * Dice qualcosa negli occhiali senza che l'utente l'abbia chiesto. Se "Hey Claude" e' attivo
+   * passa dal ciclo di ascolto (cosi' non si accavalla con il microfono), altrimenti parla subito.
+   */
+  fun announce(text: String, followUpContext: String? = null) {
+    if (!initialized) return
+    if (wakeJob?.isActive == true) {
+      announcements.trySend(WakeEvent.Announce(text, followUpContext))
+    } else if (sessionJob?.isActive != true) {
+      scope.launch { runCatching { speaker.speak(text, overCall = false) } }
+    }
+  }
+
+  private suspend fun announceAndListen(event: WakeEvent.Announce) {
+    if (isInCall()) return
+    say(event.text)
+    if (event.context != null) {
+      pendingContext = event.context
+      conversation(maxSilentRounds = 1)
+      pendingContext = null
+    }
+  }
+
+  /** Chiamato da NotificationWatcher quando arriva un messaggio. */
+  fun onIncomingMessage(m: NotificationWatcher.Incoming) {
+    if (!initialized || !store.readMessages || wakeJob?.isActive != true) return
+    if (isInCall()) return
+    val nm = appContext.getSystemService(NotificationManager::class.java)
+    if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return
+    val text = m.text.take(300)
+    announce(
+        "Messaggio da ${m.sender} su ${m.app}: $text",
+        "Ho appena letto ad alta voce all'utente questo messaggio arrivato su ${m.app} da ${m.sender}: \"$text\". " +
+            if (m.reply != null) "Se vuole rispondere usa lo strumento rispondi con mittente \"${m.sender}\"."
+            else "Da qui non si puo' rispondere a questo messaggio.",
+    )
+  }
+
+  private fun isInCall(): Boolean {
+    val am = appContext.getSystemService(AudioManager::class.java)
+    return am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_RINGTONE
+  }
+
   // ---------- Conversazione ----------
 
-  private suspend fun conversation() {
+  private suspend fun conversation(maxSilentRounds: Int = 2) {
     if (store.apiKey == null) {
       _ui.update { it.copy(error = "Prima metti la chiave API nelle impostazioni.") }
       return
@@ -276,7 +401,7 @@ object Assistant {
         val heard = listener.listenOnce { p -> _ui.update { it.copy(partial = p) } }
         _ui.update { it.copy(partial = "") }
         if (heard == null) {
-          if (store.conversationMode && ++silentRounds < 2) continue
+          if (store.conversationMode && ++silentRounds < maxSilentRounds) continue
           break
         }
         silentRounds = 0
@@ -284,7 +409,14 @@ object Assistant {
           say("Ok, a dopo.")
           break
         }
-        handleQuestion(heard)
+        val context = pendingContext
+        pendingContext = null
+        handleQuestion(heard, context)
+        pendingTranslator?.let { (tag, name) ->
+          pendingTranslator = null
+          translatorLoop(tag, name)
+          return
+        }
         if (callStarted) {
           callStarted = false
           router.release()
@@ -307,28 +439,14 @@ object Assistant {
     }
   }
 
-  private suspend fun handleQuestion(question: String) {
+  private suspend fun handleQuestion(question: String, context: String? = null) {
     setPhase(Phase.THINKING, "Ci penso…")
-    var photo: Bitmap? = null
+    currentPhoto = null
+    val prompt = if (context != null) "[$context]\n$question" else question
     val answer =
         try {
-          brain.ask(
-              question,
-              tools =
-                  object : ClaudeBrain.Tools {
-                    override suspend fun look(): ByteArray? {
-                      say("Guardo.")
-                      val jpeg = glasses.takePhotoJpeg()
-                      if (jpeg != null) photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-                      return jpeg
-                    }
-
-                    override suspend fun call(name: String): String = callWithCountdown(name)
-
-                    override suspend fun location(): String? = location.current()?.describe()
-                  },
-              status = { s -> _ui.update { it.copy(status = s) } },
-          )
+          val where = runCatching { location.current()?.describe() }.getOrNull()
+          brain.ask(prompt, toolbox.all(), where) { s -> _ui.update { it.copy(status = s) } }
         } catch (e: CancellationException) {
           throw e
         } catch (e: UnauthorizedException) {
@@ -344,34 +462,81 @@ object Assistant {
           Log.e(TAG, "ask failed", e)
           "Qualcosa e' andato storto: ${e.message}"
         }
-    _ui.update { it.copy(history = it.history + Exchange(question, answer, photo)) }
+    _ui.update { it.copy(history = it.history + Exchange(question, answer, currentPhoto)) }
     setPhase(Phase.SPEAKING, "Parlo…")
     say(answer)
   }
 
+  /** Quello che gli strumenti usano per parlare, ascoltare e guardare. */
+  private val voiceUi =
+      object : VoiceUi {
+        override suspend fun say(text: String) = this@Assistant.say(text)
+
+        override suspend fun listen(timeoutMs: Long, language: String): String? {
+          router.routeToGlasses()
+          speaker.beep()
+          setPhase(Phase.LISTENING, "Ti ascolto…")
+          val heard =
+              withTimeoutOrNull(timeoutMs) {
+                listener.listenOnce(language) { p -> _ui.update { it.copy(partial = p) } }
+              }
+          _ui.update { it.copy(partial = "") }
+          listener.cancel()
+          setPhase(Phase.THINKING, "Ci penso…")
+          return heard
+        }
+
+        override suspend fun look(): ByteArray? {
+          say("Guardo.")
+          val jpeg = glasses.takePhotoJpeg()
+          if (jpeg != null) currentPhoto = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+          return jpeg
+        }
+
+        override fun callStarted() {
+          router.release()
+          callStarted = true
+        }
+
+        override fun startTranslator(languageTag: String, languageName: String) {
+          pendingTranslator = languageTag to languageName
+        }
+      }
+
   /**
-   * "Chiamo mamma" → 3 secondi di ascolto → se non dice "annulla" parte la chiamata.
-   * Niente conferma esplicita, come chiesto.
+   * Traduttore dal vivo: ascolta l'altra persona nella sua lingua e ti dice in italiano cosa
+   * dice. Si esce con "stop" o dopo un po' di silenzio.
    */
-  private suspend fun callWithCountdown(name: String): String {
-    if (!phone.canCall()) {
-      return "Permessi rubrica/telefono non concessi: digli di aprire l'app e consentirli."
+  private suspend fun translatorLoop(tag: String, name: String) {
+    var silent = 0
+    try {
+      while (silent < TRANSLATOR_SILENT_ROUNDS) {
+        router.routeToGlasses()
+        setPhase(Phase.LISTENING, "Traduttore $name: di' \"stop\" per uscire")
+        val heard = listener.listenOnce(tag) { p -> _ui.update { it.copy(partial = p) } }
+        _ui.update { it.copy(partial = "") }
+        if (heard == null) {
+          silent++
+          continue
+        }
+        silent = 0
+        if (Toolbox.words(heard).any { it in TRANSLATOR_STOP }) break
+        setPhase(Phase.THINKING, "Traduco…")
+        val it =
+            runCatching {
+                  brain.quick(
+                      "Sei un interprete. Traduci in italiano naturale e parlato quello che ti viene " +
+                          "detto (trascrizione vocale, puo' avere errori). Rispondi solo con la traduzione.",
+                      heard,
+                  )
+                }
+                .getOrElse { "Non riesco a tradurre adesso." }
+        _ui.update { s -> s.copy(history = s.history + Exchange("[$name] $heard", it)) }
+        say(it)
+      }
+    } finally {
+      say("Traduttore spento.")
     }
-    val contact = phone.findContact(name) ?: return "Nessun contatto trovato per \"$name\"."
-    say("Chiamo ${contact.name}.")
-    router.routeToGlasses()
-    setPhase(Phase.LISTENING, "Chiamo ${contact.name}… (di' \"annulla\")")
-    val heard =
-        withTimeoutOrNull(CALL_COUNTDOWN_MS) { listener.listenOnce { p -> _ui.update { it.copy(partial = p) } } }
-    _ui.update { it.copy(partial = "") }
-    listener.cancel()
-    if (heard != null && heard.lowercase().split(Regex("\\W+")).any { it in CANCEL_WORDS }) {
-      return "L'utente ha detto \"annulla\": ${contact.name} era il contatto sbagliato. Chiedigli chi intendeva."
-    }
-    router.release()
-    phone.placeCall(contact.number)
-    callStarted = true
-    return "Chiamata a ${contact.name} avviata."
   }
 
   /**
@@ -393,6 +558,6 @@ object Assistant {
       _ui.update { it.copy(phase = phase, status = status) }
 
   private const val SCO_RELEASE_MS = 500L
-  private const val CALL_COUNTDOWN_MS = 3_500L
-  private val CANCEL_WORDS = setOf("annulla", "no", "aspetta", "fermo", "stop", "sbagliato")
+  private const val TRANSLATOR_SILENT_ROUNDS = 6
+  private val TRANSLATOR_STOP = setOf("stop", "basta", "exit", "alto", "arrêt", "arrete")
 }

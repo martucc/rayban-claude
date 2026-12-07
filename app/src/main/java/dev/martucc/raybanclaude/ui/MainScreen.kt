@@ -175,6 +175,7 @@ private fun Content(
     ) {
       GlassesCard(glasses, onRegister, onUnregister, onRequestCamera)
       WakeCard(ui, onWakeToggle)
+      ExtrasCard()
 
       val error = ui.error ?: glasses.lastError
       if (error != null) {
@@ -201,8 +202,9 @@ private fun Content(
         if (ui.history.isEmpty()) {
           item {
             Text(
-                "Premi il microfono e parla. Prova: \"cosa ho davanti?\", \"leggimi questo " +
-                    "cartello\", \"che tempo fa domani a Napoli?\". Di' \"basta\" per chiudere.",
+                "Premi il microfono e parla. Prova: \"cosa ho davanti?\", \"portami a casa\", " +
+                    "\"timer dieci minuti per la pasta\", \"dove ho parcheggiato?\", \"buongiorno\", " +
+                    "\"ricordati questo\". Di' \"basta\" per chiudere.",
                 color = Color.Gray,
                 modifier = Modifier.padding(top = 24.dp),
             )
@@ -369,6 +371,16 @@ private fun WakeCard(ui: Assistant.UiState, onToggle: (Boolean) -> Unit) {
           )
         }
         Switch(checked = ui.wakeEnabled, onCheckedChange = onToggle)
+      }
+      if (ui.wakeEnabled) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+              "Leggimi i messaggi in arrivo",
+              Modifier.weight(1f),
+              style = MaterialTheme.typography.bodyMedium,
+          )
+          Switch(checked = ui.readMessages, onCheckedChange = { Assistant.setReadMessages(it) })
+        }
       }
     }
   }
