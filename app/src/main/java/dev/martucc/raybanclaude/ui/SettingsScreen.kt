@@ -152,6 +152,27 @@ fun SettingsScreen(
     SectionLabel("Voce")
     VoicePanel(ui)
 
+    // ---------------------------------------------------------------- Suono
+    SectionLabel("Suono di attivazione")
+    Panel {
+      Text("Tocca per sentirlo", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      Spacer(Modifier.height(10.dp))
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        dev.martucc.raybanclaude.Chime.STYLES.forEach { st ->
+          val on = ui.chimeStyle == st.id
+          Text(
+              st.label,
+              Modifier.clip(RoundedCornerShape(50))
+                  .background(if (on) Palette.Clay.copy(alpha = 0.2f) else Palette.Bg)
+                  .border(1.dp, if (on) Palette.Clay else Palette.Stroke, RoundedCornerShape(50))
+                  .clickable { Assistant.setChimeStyle(st.id) }
+                  .padding(horizontal = 16.dp, vertical = 9.dp),
+              style = MaterialTheme.typography.labelLarge,
+          )
+        }
+      }
+    }
+
     // ---------------------------------------------------------------- Claude
     SectionLabel("Cervello")
     Panel {
