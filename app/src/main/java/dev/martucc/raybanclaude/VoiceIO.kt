@@ -181,6 +181,7 @@ class Speaker(context: Context, private val store: SecureStore) {
   private val tone = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) }.getOrNull()
   private val http = OkHttpClient()
   @Volatile private var player: MediaPlayer? = null
+  val neural = NeuralVoice(appContext)
 
   init {
     tts =
@@ -214,18 +215,23 @@ class Speaker(context: Context, private val store: SecureStore) {
     runCatching { tts.voices.firstOrNull { it.name == wanted }?.let { tts.voice = it } }
   }
 
-  /** Bip breve: "ti sto ascoltando". */
-  fun beep() {
-    tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
-  }
+  /** Suono "ti ascolto" (campanella morbida, non il bip di sistema). */
+  suspend fun beep(overCall: Boolean = true) = Chime.listen(overCall)
 
   suspend fun speak(text: String, overCall: Boolean) {
     if (text.isBlank()) return
+    val engine = store.voiceEngine
     val key = store.elevenKey
-    if (key != null) {
+    if (engine == SecureStore.ENGINE_ELEVEN && key != null) {
       val ok = runCatching { speakEleven(text, key, overCall) }
       if (ok.isSuccess) return
-      Log.w(TAG, "ElevenLabs fallito, uso la voce Android", ok.exceptionOrNull())
+      Log.w(TAG, "ElevenLabs fallito, uso un'altra voce", ok.exceptionOrNull())
+    }
+    if (engine != SecureStore.ENGINE_ANDROID && neural.isDownloaded(store.piperVoice)) {
+      val ok = runCatching { neural.speak(store.piperVoice, text, attributes(overCall)) }
+      if (ok.isSuccess) return
+      if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
+      Log.w(TAG, "Voce neurale fallita, uso la voce Android", ok.exceptionOrNull())
     }
     speakAndroid(text, overCall)
   }
@@ -322,6 +328,7 @@ class Speaker(context: Context, private val store: SecureStore) {
   }
 
   fun stop() {
+    neural.stop()
     tts.stop()
     player?.let { runCatching { it.stop() } }
   }
