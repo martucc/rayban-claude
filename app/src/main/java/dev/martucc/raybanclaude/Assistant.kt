@@ -63,6 +63,7 @@ object Assistant {
       val androidVoice: String? = null,
       val readMessages: Boolean = true,
       val musicWake: String = SecureStore.MUSIC_WAKE_PHONE,
+      val chimeStyle: String = Chime.DEFAULT,
       val modelDownload: Int? = null,
       val voiceEngine: String = SecureStore.ENGINE_PIPER,
       val piperVoice: String = NeuralVoice.DEFAULT,
@@ -138,6 +139,7 @@ object Assistant {
     device = DeviceControls(appContext)
     toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders)
     Reminders.ensureChannel(appContext)
+    Chime.style = store.chimeStyle
     if (speaker.neural.crashedLastTime()) {
       // L'ultima volta la voce neurale ha fatto chiudere l'app: torno alla voce di Android.
       store.voiceEngine = SecureStore.ENGINE_ANDROID
@@ -162,6 +164,7 @@ object Assistant {
             androidVoice = store.androidVoice,
             readMessages = store.readMessages,
             musicWake = store.musicWake,
+            chimeStyle = store.chimeStyle,
             voiceEngine = store.voiceEngine,
             piperVoice = store.piperVoice,
             piperReady = speaker.neural.isDownloaded(store.piperVoice),
@@ -226,6 +229,13 @@ object Assistant {
     prepareVoice()
   }
 
+  fun setChimeStyle(id: String) {
+    store.chimeStyle = id
+    Chime.style = id
+    refreshSettings()
+    Chime.preview(id)
+  }
+
   fun setMusicWake(mode: String) {
     store.musicWake = mode
     refreshSettings()
@@ -244,7 +254,10 @@ object Assistant {
   fun dismissError() = _ui.update { it.copy(error = null) }
 
   fun previewVoice() {
-    scope.launch { speaker.speak("Ciao Martucc, sono io. Meglio di prima, vero?", overCall = false) }
+    scope.launch {
+      say("Ciao Martucc, sono io. Meglio di prima, vero?")
+      if (wakeJob?.isActive != true && sessionJob?.isActive != true) router.release()
+    }
   }
 
   // ---------- Bottone e domande scritte ----------
@@ -440,7 +453,10 @@ object Assistant {
     if (wakeJob?.isActive == true) {
       announcements.trySend(WakeEvent.Announce(text, followUpContext))
     } else if (sessionJob?.isActive != true) {
-      scope.launch { runCatching { speaker.speak(text, overCall = false) } }
+      scope.launch {
+        runCatching { say(text) }
+        router.release()
+      }
     }
   }
 
@@ -501,7 +517,7 @@ object Assistant {
         silentRounds = 0
         if (isStopWord(heard)) {
           say("Ok, a dopo.")
-          Chime.done()
+          Chime.done(router.routed)
           break
         }
         val context = pendingContext
@@ -639,12 +655,18 @@ object Assistant {
    * suona molto piu' naturale. Si stacca il microfono degli occhiali prima di parlare.
    */
   private suspend fun say(text: String) {
+    if (router.otherBluetoothMedia() && router.routeToGlasses()) {
+      // Auto o cuffie collegate: la voce "musica" uscirebbe li'. Parlo sul canale degli occhiali.
+      speaker.speak(text, overCall = true)
+      return
+    }
     if (router.routed) {
       router.release()
       delay(SCO_RELEASE_MS)
     }
     speaker.speak(text, overCall = false)
   }
+
 
   private fun isStopWord(text: String): Boolean =
       text.lowercase().trim().trimEnd('.', '!') in STOP_WORDS

@@ -174,7 +174,8 @@ class WakeWordDetector(private val context: Context) {
         runCatching {
               (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
                   .getDevices(AudioManager.GET_DEVICES_INPUTS)
-                  .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+                  .filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+                  .let { l -> l.firstOrNull { AudioRouter.isGlasses(it) } ?: l.firstOrNull() }
             }
             .getOrNull()
   }

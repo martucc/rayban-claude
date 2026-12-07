@@ -48,15 +48,38 @@ class AudioRouter(context: Context) {
           }
           .getOrDefault(false)
 
+  /**
+   * Gli occhiali tra i dispositivi Bluetooth: con l'auto collegata ce ne sono due, e senza
+   * scegliere per nome l'audio finirebbe nelle casse della macchina.
+   */
+  private fun glassesSco(): AudioDeviceInfo? =
+      runCatching {
+            val all = am.availableCommunicationDevices.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            all.firstOrNull { isGlasses(it) } ?: all.singleOrNull()
+          }
+          .getOrNull()
+
+  /**
+   * True se c'e' un altro dispositivo Bluetooth per la musica (auto, cuffie): la voce in
+   * qualita' "musica" potrebbe uscire li', quindi parliamo sul canale degli occhiali.
+   */
+  fun otherBluetoothMedia(): Boolean =
+      runCatching {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+              it.type in
+                  setOf(
+                      AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                      AudioDeviceInfo.TYPE_BLE_HEADSET,
+                      AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                      AudioDeviceInfo.TYPE_BUS,
+                  ) && !isGlasses(it)
+            }
+          }
+          .getOrDefault(false)
+
   suspend fun routeToGlasses(): Boolean {
     if (routed) return true
-    val sco =
-        runCatching {
-              am.availableCommunicationDevices.firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-              }
-            }
-            .getOrNull() ?: return false
+    val sco = glassesSco() ?: return false
     return try {
       previousMode = am.mode
       am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -85,6 +108,12 @@ class AudioRouter(context: Context) {
 
   companion object {
     private const val TAG = "AudioRouter"
+    private val GLASSES_NAMES = listOf("ray-ban", "rayban", "ray ban", "meta", "wayfarer", "oakley", "skyler", "headliner")
+
+    fun isGlasses(d: AudioDeviceInfo): Boolean {
+      val n = d.productName?.toString()?.lowercase() ?: return false
+      return GLASSES_NAMES.any { n.contains(it) }
+    }
   }
 }
 
