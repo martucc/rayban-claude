@@ -76,6 +76,11 @@ class SecureStore(context: Context) {
     get() = prefs.getString(KEY_PIPER, NeuralVoice.DEFAULT) ?: NeuralVoice.DEFAULT
     set(value) = prefs.edit().putString(KEY_PIPER, value).apply()
 
+  /** "Hey Claude" con la musica: "telefono" (mic del telefono), "occhiali" (musica in qualita' chiamata), "off". */
+  var musicWake: String
+    get() = prefs.getString(KEY_MUSIC_WAKE, MUSIC_WAKE_PHONE) ?: MUSIC_WAKE_PHONE
+    set(value) = prefs.edit().putString(KEY_MUSIC_WAKE, value).apply()
+
   /** Legge ad alta voce negli occhiali i messaggi che arrivano (WhatsApp, SMS...). */
   var readMessages: Boolean
     get() = prefs.getBoolean(KEY_READ_MSG, true)
@@ -133,6 +138,10 @@ class SecureStore(context: Context) {
     private const val KEY_WAKE = "wake_word"
     private const val KEY_READ_MSG = "read_messages"
     private const val KEY_ENGINE = "voice_engine"
+    private const val KEY_MUSIC_WAKE = "music_wake"
+    const val MUSIC_WAKE_PHONE = "telefono"
+    const val MUSIC_WAKE_GLASSES = "occhiali"
+    const val MUSIC_WAKE_OFF = "off"
     private const val KEY_PIPER = "piper_voice"
     const val ENGINE_PIPER = "piper"
     const val ENGINE_ANDROID = "android"
