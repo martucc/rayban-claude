@@ -186,8 +186,16 @@ object Assistant {
     store.wakeWordEnabled = on
     refreshSettings()
     val intent = Intent(appContext, AssistantService::class.java)
-    if (on) ContextCompat.startForegroundService(appContext, intent)
-    else appContext.stopService(intent)
+    runCatching {
+          if (on) ContextCompat.startForegroundService(appContext, intent)
+          else appContext.stopService(intent)
+        }
+        .onFailure { e ->
+          Log.e(TAG, "service", e)
+          store.wakeWordEnabled = false
+          refreshSettings()
+          _ui.update { it.copy(error = "Non riesco ad avviare \"Hey Claude\": ${e.message}") }
+        }
   }
 
   /** Chiamato dal servizio. */
@@ -224,7 +232,7 @@ object Assistant {
       }
     } catch (e: CancellationException) {
       throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
       Log.e(TAG, "wake loop", e)
       _ui.update { it.copy(error = "Hey Claude: ${e.message}", modelDownload = null) }
       setWakeEnabled(false)
@@ -288,7 +296,7 @@ object Assistant {
       }
     } catch (e: CancellationException) {
       throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
       Log.e(TAG, "conversation", e)
       _ui.update { it.copy(error = e.message ?: e.toString()) }
     } finally {

@@ -70,7 +70,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.RegistrationState
 import dev.martucc.raybanclaude.GlassesManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import dev.martucc.raybanclaude.Assistant
+import dev.martucc.raybanclaude.CrashLog
 import dev.martucc.raybanclaude.Assistant.Phase
 
 private val Clay = Color(0xFFD97757)
@@ -173,6 +177,7 @@ private fun Content(
         Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      CrashCard()
       GlassesCard(glasses, onRegister, onUnregister, onRequestCamera)
       WakeCard(ui, onWakeToggle)
 
@@ -350,6 +355,48 @@ data class SettingsInput(
     val effort: String,
     val conversationMode: Boolean,
 )
+
+@Composable
+private fun CrashCard() {
+  val context = LocalContext.current
+  var crash by remember { mutableStateOf(CrashLog.read(context)) }
+  val text = crash ?: return
+  Card(
+      colors = CardDefaults.cardColors(containerColor = Color(0xFF4A2222)),
+      modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text("L'ultima volta l'app e' crashata", fontWeight = FontWeight.Medium)
+      Text(
+          "Copia il report e incollalo in chat a Claude, cosi' lo sistema.",
+          style = MaterialTheme.typography.bodySmall,
+      )
+      Text(
+          text.lineSequence().take(4).joinToString("\n"),
+          style = MaterialTheme.typography.bodySmall,
+          color = Color.LightGray,
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+              val cm = context.getSystemService(ClipboardManager::class.java)
+              cm.setPrimaryClip(ClipData.newPlainText("crash", text))
+            }
+        ) {
+          Text("Copia report")
+        }
+        OutlinedButton(
+            onClick = {
+              CrashLog.clear(context)
+              crash = null
+            }
+        ) {
+          Text("Chiudi")
+        }
+      }
+    }
+  }
+}
 
 @Composable
 private fun WakeCard(ui: Assistant.UiState, onToggle: (Boolean) -> Unit) {
