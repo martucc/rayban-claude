@@ -11,12 +11,14 @@ import androidx.lifecycle.lifecycleScope
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
+import dev.martucc.raybanclaude.ui.CrashScreen
 import dev.martucc.raybanclaude.ui.MainScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
   private val glasses get() = Assistant.glasses
+  private var safeMode = false
 
   private val androidPermissions =
       registerForActivityResult(RequestMultiplePermissions()) { result ->
@@ -32,8 +34,20 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    Assistant.init(this)
     enableEdgeToEdge()
+    val crash = CrashLog.read(this)
+    if (crash != null) {
+      safeMode = true
+      setContent {
+        CrashScreen(crash) {
+          CrashLog.clear(this)
+          safeMode = false
+          recreate()
+        }
+      }
+      return
+    }
+    Assistant.init(this)
     setContent {
       MainScreen(
           onRegister = { glasses.register(this) },
@@ -45,12 +59,17 @@ class MainActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
+    if (safeMode) return
     androidPermissions.launch(
         arrayOf(
             Manifest.permission.BLUETOOTH,
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE,
         )
     )
     if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
