@@ -96,7 +96,11 @@ class WakeWordDetector(private val context: Context) {
    * cancellata. Se [preferredInput] e' il microfono degli occhiali (SCO), registra da li'.
    */
   @SuppressLint("MissingPermission")
-  suspend fun awaitWakeWord(preferredInput: AudioDeviceInfo?): Boolean =
+  /**
+   * [phoneMic]: ascolta dal microfono del telefono (usato mentre suona la musica, per non
+   * aprire il canale "chiamata" verso gli occhiali che la rovinerebbe).
+   */
+  suspend fun awaitWakeWord(preferredInput: AudioDeviceInfo?, phoneMic: Boolean = false): Boolean =
       withContext(Dispatchers.IO) {
         val rec = Recognizer(loadModel(), SAMPLE_RATE.toFloat(), GRAMMAR)
         val minBuf =
@@ -107,7 +111,8 @@ class WakeWordDetector(private val context: Context) {
             )
         val audio =
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                if (phoneMic) MediaRecorder.AudioSource.VOICE_RECOGNITION
+                else MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
@@ -156,6 +161,14 @@ class WakeWordDetector(private val context: Context) {
     private const val MODEL_SIZE_HINT = 41_000_000L
     private val WAKE_PHRASES = listOf("hey claude", "okay claude")
     private const val GRAMMAR = """["hey claude", "okay claude", "hey", "claude", "[unk]"]"""
+
+    fun builtinMic(context: Context): AudioDeviceInfo? =
+        runCatching {
+              (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                  .getDevices(AudioManager.GET_DEVICES_INPUTS)
+                  .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            }
+            .getOrNull()
 
     fun scoInput(context: Context): AudioDeviceInfo? =
         runCatching {

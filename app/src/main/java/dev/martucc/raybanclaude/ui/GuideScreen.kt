@@ -80,7 +80,7 @@ private val TOPICS =
                 "Senti la campanella: parla pure. Dopo la risposta ti riascolto da solo, quindi puoi continuare a ruota libera.",
                 "Per chiudere di' \"basta\" o \"ciao\", oppure stai zitto qualche secondo.",
                 "Puoi anche toccare la sfera nella schermata Parla, o scrivere.",
-                "Se ascolti musica, il microfono degli occhiali la interromperebbe: tocca gli occhiali per metterla in pausa e poi di' \"Hey Claude\".",
+                "Con la musica accesa ti sento dal microfono del telefono (gli occhiali la rovinerebbero): parla un filo più forte. Mentre parliamo la musica va in pausa e poi riparte da sola. Si cambia in Impostazioni.",
             ),
         ),
         Topic(
