@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,36 +70,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.RegistrationState
 import dev.martucc.raybanclaude.GlassesManager
-import dev.martucc.raybanclaude.MainViewModel
-import dev.martucc.raybanclaude.MainViewModel.Phase
+import dev.martucc.raybanclaude.Assistant
+import dev.martucc.raybanclaude.Assistant.Phase
 
 private val Clay = Color(0xFFD97757)
 
 @Composable
 fun MainScreen(
-    vm: MainViewModel,
     onRegister: () -> Unit,
     onUnregister: () -> Unit,
     onRequestCamera: () -> Unit,
 ) {
   MaterialTheme(colorScheme = darkColorScheme(primary = Clay, secondary = Clay)) {
-    val ui by vm.ui.collectAsStateWithLifecycle()
-    val glasses by vm.glasses.state.collectAsStateWithLifecycle()
+    val ui by Assistant.ui.collectAsStateWithLifecycle()
+    val glasses by Assistant.glasses.state.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(!ui.hasApiKey) }
 
     Content(
         ui = ui,
         glasses = glasses,
-        onTalk = vm::toggleTalk,
-        onAskTyped = vm::askTyped,
-        onNewConversation = vm::newConversation,
+        onTalk = Assistant::toggleTalk,
+        onAskTyped = Assistant::askTyped,
+        onNewConversation = Assistant::newConversation,
+        onWakeToggle = Assistant::setWakeEnabled,
         onOpenSettings = { showSettings = true },
         onRegister = onRegister,
         onUnregister = onUnregister,
         onRequestCamera = onRequestCamera,
         onDismissError = {
-          vm.dismissError()
-          vm.glasses.clearError()
+          Assistant.dismissError()
+          Assistant.glasses.clearError()
         },
     )
 
@@ -104,9 +107,32 @@ fun MainScreen(
       SettingsDialog(
           ui = ui,
           onDismiss = { showSettings = false },
-          onSave = { key, model, effort, convo ->
-            vm.saveSettings(key, model, effort, convo)
+          onSave = { s ->
+            Assistant.saveSettings(
+                apiKey = s.apiKey,
+                elevenKey = s.elevenKey,
+                clearEleven = s.clearEleven,
+                elevenVoiceId = s.elevenVoiceId,
+                androidVoice = s.androidVoice,
+                model = s.model,
+                effort = s.effort,
+                conversationMode = s.conversationMode,
+            )
             showSettings = false
+          },
+          voices = Assistant.speaker.italianVoices(),
+          onPreview = { s ->
+            Assistant.saveSettings(
+                apiKey = s.apiKey,
+                elevenKey = s.elevenKey,
+                clearEleven = s.clearEleven,
+                elevenVoiceId = s.elevenVoiceId,
+                androidVoice = s.androidVoice,
+                model = s.model,
+                effort = s.effort,
+                conversationMode = s.conversationMode,
+            )
+            Assistant.previewVoice()
           },
       )
     }
@@ -116,11 +142,12 @@ fun MainScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Content(
-    ui: MainViewModel.UiState,
+    ui: Assistant.UiState,
     glasses: GlassesManager.State,
     onTalk: () -> Unit,
     onAskTyped: (String) -> Unit,
     onNewConversation: () -> Unit,
+    onWakeToggle: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onRegister: () -> Unit,
     onUnregister: () -> Unit,
@@ -147,6 +174,7 @@ private fun Content(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       GlassesCard(glasses, onRegister, onUnregister, onRequestCamera)
+      WakeCard(ui, onWakeToggle)
 
       val error = ui.error ?: glasses.lastError
       if (error != null) {
@@ -264,7 +292,7 @@ private fun GlassesCard(
 }
 
 @Composable
-private fun ExchangeItem(ex: MainViewModel.Exchange) {
+private fun ExchangeItem(ex: Assistant.Exchange) {
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(ex.question, color = Color.Gray)
     ex.photo?.let { bmp ->
@@ -289,18 +317,19 @@ private fun TalkButton(phase: Phase, status: String, onClick: () -> Unit) {
           animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
           label = "scale",
       )
+  val idle = phase == Phase.IDLE || phase == Phase.WAITING_WAKE
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Box(
         Modifier.size(88.dp)
             .scale(scale)
             .clip(CircleShape)
-            .background(if (phase == Phase.IDLE) Clay else Color(0xFF8A3E2A)),
+            .background(if (idle) Clay else Color(0xFF8A3E2A)),
         contentAlignment = Alignment.Center,
     ) {
       IconButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
         Icon(
-            if (phase == Phase.IDLE) Icons.Default.Mic else Icons.Default.Stop,
-            contentDescription = if (phase == Phase.IDLE) "Parla" else "Ferma",
+            if (idle) Icons.Default.Mic else Icons.Default.Stop,
+            contentDescription = if (idle) "Parla" else "Ferma",
             tint = Color.White,
             modifier = Modifier.size(40.dp),
         )
@@ -311,26 +340,81 @@ private fun TalkButton(phase: Phase, status: String, onClick: () -> Unit) {
   }
 }
 
+data class SettingsInput(
+    val apiKey: String?,
+    val elevenKey: String?,
+    val clearEleven: Boolean,
+    val elevenVoiceId: String,
+    val androidVoice: String?,
+    val model: String,
+    val effort: String,
+    val conversationMode: Boolean,
+)
+
+@Composable
+private fun WakeCard(ui: Assistant.UiState, onToggle: (Boolean) -> Unit) {
+  Card(modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(14.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text("\"Hey Claude\" a mani libere", fontWeight = FontWeight.Medium)
+          Text(
+              when {
+                ui.modelDownload != null -> "Scarico il riconoscitore… ${ui.modelDownload}%"
+                ui.wakeEnabled -> "Ascolto anche a schermo spento"
+                else -> "Spento: si parla col bottone"
+              },
+              color = Color.Gray,
+              style = MaterialTheme.typography.bodySmall,
+          )
+        }
+        Switch(checked = ui.wakeEnabled, onCheckedChange = onToggle)
+      }
+    }
+  }
+}
+
 @Composable
 private fun SettingsDialog(
-    ui: MainViewModel.UiState,
+    ui: Assistant.UiState,
+    voices: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSave: (apiKey: String?, model: String, effort: String, conversationMode: Boolean) -> Unit,
+    onSave: (SettingsInput) -> Unit,
+    onPreview: (SettingsInput) -> Unit,
 ) {
   var key by remember { mutableStateOf("") }
   var model by remember { mutableStateOf(ui.model) }
   var effort by remember { mutableStateOf(ui.effort) }
   var convo by remember { mutableStateOf(ui.conversationMode) }
+  var elevenKey by remember { mutableStateOf("") }
+  var clearEleven by remember { mutableStateOf(false) }
+  var elevenVoice by remember { mutableStateOf(ui.elevenVoiceId) }
+  var androidVoice by remember { mutableStateOf(ui.androidVoice) }
+
+  fun current() =
+      SettingsInput(
+          apiKey = key.takeIf { it.isNotBlank() },
+          elevenKey = elevenKey.takeIf { it.isNotBlank() },
+          clearEleven = clearEleven,
+          elevenVoiceId = elevenVoice,
+          androidVoice = androidVoice,
+          model = model,
+          effort = effort,
+          conversationMode = convo,
+      )
 
   AlertDialog(
       onDismissRequest = onDismiss,
       title = { Text("Impostazioni") },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
           OutlinedTextField(
               value = key,
               onValueChange = { key = it },
-              label = { Text(if (ui.hasApiKey) "Chiave API (salvata, lascia vuoto)" else "Chiave API Anthropic") },
+              label = { Text(if (ui.hasApiKey) "Chiave Anthropic (salvata)" else "Chiave API Anthropic") },
               singleLine = true,
               visualTransformation = PasswordVisualTransformation(),
               modifier = Modifier.fillMaxWidth(),
@@ -359,13 +443,54 @@ private fun SettingsDialog(
             }
             Switch(checked = convo, onCheckedChange = { convo = it })
           }
+
+          HorizontalDivider()
+          Text("Voce", style = MaterialTheme.typography.titleSmall)
+          Text(
+              "Con una chiave ElevenLabs la voce e' neurale e molto piu' umana. Senza, usa le " +
+                  "voci di Android qui sotto.",
+              color = Color.Gray,
+              style = MaterialTheme.typography.bodySmall,
+          )
+          OutlinedTextField(
+              value = elevenKey,
+              onValueChange = {
+                elevenKey = it
+                clearEleven = false
+              },
+              label = {
+                Text(if (ui.hasElevenKey && !clearEleven) "Chiave ElevenLabs (salvata)" else "Chiave ElevenLabs (opzionale)")
+              },
+              singleLine = true,
+              visualTransformation = PasswordVisualTransformation(),
+              modifier = Modifier.fillMaxWidth(),
+          )
+          if (ui.hasElevenKey && !clearEleven) {
+            TextButton(onClick = { clearEleven = true }) { Text("Rimuovi chiave ElevenLabs") }
+          }
+          OutlinedTextField(
+              value = elevenVoice,
+              onValueChange = { elevenVoice = it },
+              label = { Text("ID voce ElevenLabs") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+          )
+          if (voices.isNotEmpty()) {
+            Text("Voce Android", style = MaterialTheme.typography.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              voices.take(12).forEach { (name, label) ->
+                FilterChip(
+                    selected = androidVoice == name,
+                    onClick = { androidVoice = name },
+                    label = { Text(label) },
+                )
+              }
+            }
+          }
+          OutlinedButton(onClick = { onPreview(current()) }) { Text("Prova la voce") }
         }
       },
-      confirmButton = {
-        TextButton(onClick = { onSave(key.takeIf { it.isNotBlank() }, model, effort, convo) }) {
-          Text("Salva")
-        }
-      },
+      confirmButton = { TextButton(onClick = { onSave(current()) }) { Text("Salva") } },
       dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
   )
 }
