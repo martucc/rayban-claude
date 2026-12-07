@@ -47,7 +47,30 @@ object CrashLog {
   }
 
   fun read(context: Context): String? =
-      File(context.filesDir, FILE).takeIf { it.exists() }?.readText()
+      File(context.filesDir, FILE).takeIf { it.exists() }?.readText() ?: nativeCrash(context)
+
+  /**
+   * I crash del codice nativo (voce, riconoscimento) non passano dal gestore Java: li chiediamo
+   * ad Android al riavvio. Ogni crash viene mostrato una volta sola.
+   */
+  private fun nativeCrash(context: Context): String? =
+      runCatching {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val last = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return null
+            if (last.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) return null
+            val prefs = context.getSharedPreferences("crashlog", Context.MODE_PRIVATE)
+            if (prefs.getLong("seen", 0L) >= last.timestamp) return null
+            prefs.edit().putLong("seen", last.timestamp).apply()
+            val text =
+                "Claude Glasses ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL} · " +
+                    "crash nativo · " +
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ITALY).format(Date(last.timestamp)) +
+                    "\n${last.description ?: ""}\nsegnale/stato: ${last.status}" +
+                    (if (File(context.filesDir, "piper_in_use").exists()) "\nDentro la voce neurale (Piper)." else "")
+            File(context.filesDir, FILE).writeText(text)
+            text
+          }
+          .getOrNull()
 
   fun clear(context: Context) {
     File(context.filesDir, FILE).delete()

@@ -177,7 +177,7 @@ class ClaudeBrain(private val store: SecureStore) {
             .outputConfig(
                 BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(store.effort)).build()
             )
-            .addTool(BetaWebSearchTool20260318.builder().maxUses(3L).build())
+            .addTool(BetaWebSearchTool20260318.builder().maxUses(5L).build())
             .messages(history.toList())
     tools.forEach { b.addTool(it.toBeta()) }
     // Se il modello rifiuta per un falso positivo, l'API riprova da sola su un modello di riserva.
@@ -231,9 +231,12 @@ class ClaudeBrain(private val store: SecureStore) {
         testo e chiede conferma da sola, tu non chiedere prima. Scrivi il testo come lo
         scriverebbe lui: in prima persona, informale, senza firme. Per leggere i messaggi
         arrivati usa "notifiche"; per rispondere a uno di quelli usa "rispondi".
-      - Briefing del mattino ("buongiorno", "com'e' la giornata"): meteo di oggi dove si
-        trova (ricerca web), impegni con "agenda", promemoria di oggi e due o tre notizie
-        italiane importanti. Tutto in poche frasi, con il tuo stile.
+      - Briefing ("buongiorno", "com'e' la giornata", a qualsiasi ora): usa insieme "meteo"
+        (dati aggiornati adesso dal GPS, sono affidabili: non dire che non sei sicuro),
+        "agenda" e "notizie", poi riassumi in poche frasi: meteo di oggi, impegni e
+        promemoria, due o tre notizie importanti. Tutto con il tuo stile.
+      - Meteo: usa sempre "meteo", non la ricerca web. Notizie: usa "notizie"; la ricerca web
+        solo per approfondire una notizia.
       - Traduttore dal vivo: se deve capire qualcuno che parla un'altra lingua usa
         "traduttore". Per dire qualcosa in un'altra lingua scrivi la traduzione e basta.
       - Ricerca web per notizie, meteo, orari, prezzi e fatti recenti.
