@@ -66,6 +66,11 @@ class SecureStore(context: Context) {
     get() = prefs.getBoolean(KEY_CONVO, true)
     set(value) = prefs.edit().putBoolean(KEY_CONVO, value).apply()
 
+  /** Legge ad alta voce negli occhiali i messaggi che arrivano (WhatsApp, SMS...). */
+  var readMessages: Boolean
+    get() = prefs.getBoolean(KEY_READ_MSG, true)
+    set(value) = prefs.edit().putBoolean(KEY_READ_MSG, value).apply()
+
   private fun secretKey(): SecretKey {
     val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let {
@@ -116,5 +121,6 @@ class SecureStore(context: Context) {
     private const val KEY_ELEVEN_VOICE = "eleven_voice"
     private const val KEY_ANDROID_VOICE = "android_voice"
     private const val KEY_WAKE = "wake_word"
+    private const val KEY_READ_MSG = "read_messages"
   }
 }
