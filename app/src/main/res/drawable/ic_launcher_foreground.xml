@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Occhiali stilizzati -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5"
+        android:pathData="M30,48 h18 a4,4 0 0 1 4,4 v6 a10,10 0 0 1 -10,10 h-4 a10,10 0 0 1 -10,-10 v-8 z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5"
+        android:pathData="M78,48 h-18 a4,4 0 0 0 -4,4 v6 a10,10 0 0 0 10,10 h4 a10,10 0 0 0 10,-10 v-8 z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:pathData="M52,52 q2,-3 4,0" />
+</vector>

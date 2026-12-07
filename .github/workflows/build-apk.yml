@@ -1,0 +1,91 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Firma stabile senza mettere segreti nel repo:
+      # 1) se esistono i secret SIGNING_KEYSTORE_B64 + SIGNING_STORE_PASSWORD, usa quelli;
+      # 2) altrimenti genera un keystore una volta sola e lo tiene nella cache di Actions,
+      #    cosi' gli aggiornamenti si installano sopra la versione precedente.
+      - name: Restore signing key cache
+        id: keycache
+        uses: actions/cache@v4
+        with:
+          path: ~/.signing
+          key: signing-keystore-v1
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          mkdir -p ~/.signing
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.signing/release.jks
+            echo "$STORE_PASSWORD" > ~/.signing/pw
+            echo "Using keystore from repository secrets"
+          elif [ ! -f ~/.signing/release.jks ]; then
+            head -c 32 /dev/urandom | base64 | tr -d '/+=' > ~/.signing/pw
+            keytool -genkeypair -keystore ~/.signing/release.jks -alias raybanclaude \
+              -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$(cat ~/.signing/pw)" -keypass "$(cat ~/.signing/pw)" \
+              -dname "CN=Claude Glasses" >/dev/null
+            echo "Generated a new keystore (cached for next builds)"
+          else
+            echo "Using cached keystore"
+          fi
+          PW="$(cat ~/.signing/pw)"
+          echo "::add-mask::$PW"
+          {
+            echo "SIGNING_KEYSTORE_PATH=$HOME/.signing/release.jks"
+            echo "SIGNING_STORE_PASSWORD=$PW"
+            echo "SIGNING_KEY_PASSWORD=$PW"
+            echo "SIGNING_KEY_ALIAS=raybanclaude"
+          } >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/ClaudeGlasses-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeGlasses-${{ github.run_number }}
+          path: out/*.apk
+
+      # Su main pubblica l'APK come Release: si scarica dal telefono con un link fisso.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" out/*.apk \
+            --title "Claude Glasses build ${{ github.run_number }}" \
+            --notes "Commit ${{ github.sha }}. Scarica l'APK qui sotto e installalo sull'S26." \
+            --latest
