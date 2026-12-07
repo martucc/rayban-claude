@@ -63,6 +63,10 @@ object Assistant {
       val androidVoice: String? = null,
       val readMessages: Boolean = true,
       val modelDownload: Int? = null,
+      val voiceEngine: String = SecureStore.ENGINE_PIPER,
+      val piperVoice: String = NeuralVoice.DEFAULT,
+      val piperReady: Boolean = false,
+      val voiceDownload: Int? = null,
       val error: String? = null,
   )
 
@@ -134,6 +138,7 @@ object Assistant {
     toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders)
     Reminders.ensureChannel(appContext)
     refreshSettings()
+    prepareVoice(onlyUnmetered = true)
   }
 
   private fun refreshSettings() =
@@ -148,6 +153,9 @@ object Assistant {
             elevenVoiceId = store.elevenVoiceId,
             androidVoice = store.androidVoice,
             readMessages = store.readMessages,
+            voiceEngine = store.voiceEngine,
+            piperVoice = store.piperVoice,
+            piperReady = speaker.neural.isDownloaded(store.piperVoice),
         )
       }
 
@@ -172,6 +180,43 @@ object Assistant {
     refreshSettings()
   }
 
+  /** Scarica (se serve) e scalda la voce neurale scelta. */
+  fun prepareVoice(onlyUnmetered: Boolean = false) {
+    if (store.voiceEngine != SecureStore.ENGINE_PIPER) return
+    val id = store.piperVoice
+    if (_ui.value.voiceDownload != null) return
+    scope.launch {
+      try {
+        if (!speaker.neural.isDownloaded(id)) {
+          if (onlyUnmetered && isMetered()) return@launch
+          _ui.update { it.copy(voiceDownload = 0) }
+          speaker.neural.download(id) { p -> _ui.update { it.copy(voiceDownload = p) } }
+        }
+        speaker.neural.warmUp(id)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        Log.e(TAG, "voce neurale", e)
+        _ui.update { it.copy(error = "Non riesco a scaricare la voce: ${e.message}") }
+      } finally {
+        _ui.update { it.copy(voiceDownload = null) }
+        refreshSettings()
+      }
+    }
+  }
+
+  private fun isMetered(): Boolean {
+    val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java)
+    return cm.isActiveNetworkMetered
+  }
+
+  fun setVoice(engine: String, piperVoice: String) {
+    store.voiceEngine = engine
+    store.piperVoice = piperVoice
+    refreshSettings()
+    prepareVoice()
+  }
+
   fun setReadMessages(on: Boolean) {
     store.readMessages = on
     refreshSettings()
@@ -185,7 +230,7 @@ object Assistant {
   fun dismissError() = _ui.update { it.copy(error = null) }
 
   fun previewVoice() {
-    scope.launch { speaker.speak("Ciao Martucc, questa e' la mia voce.", overCall = false) }
+    scope.launch { speaker.speak("Ciao Martucc, sono io. Meglio di prima, vero?", overCall = false) }
   }
 
   // ---------- Bottone e domande scritte ----------
@@ -398,7 +443,7 @@ object Assistant {
             it.copy(error = "Occhiali non collegati come audio Bluetooth: uso microfono e casse del telefono.")
           }
         }
-        speaker.beep()
+        speaker.beep(router.routed)
         setPhase(Phase.LISTENING, "Ti ascolto…")
         val heard = listener.listenOnce { p -> _ui.update { it.copy(partial = p) } }
         _ui.update { it.copy(partial = "") }
@@ -409,6 +454,7 @@ object Assistant {
         silentRounds = 0
         if (isStopWord(heard)) {
           say("Ok, a dopo.")
+          Chime.done()
           break
         }
         val context = pendingContext
@@ -476,7 +522,7 @@ object Assistant {
 
         override suspend fun listen(timeoutMs: Long, language: String): String? {
           router.routeToGlasses()
-          speaker.beep()
+          speaker.beep(router.routed)
           setPhase(Phase.LISTENING, "Ti ascolto…")
           val heard =
               withTimeoutOrNull(timeoutMs) {

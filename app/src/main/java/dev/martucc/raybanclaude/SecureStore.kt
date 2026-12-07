@@ -66,6 +66,16 @@ class SecureStore(context: Context) {
     get() = prefs.getBoolean(KEY_CONVO, true)
     set(value) = prefs.edit().putBoolean(KEY_CONVO, value).apply()
 
+  /** Motore voce: "piper" (neurale sul telefono, gratis), "android", "eleven". */
+  var voiceEngine: String
+    get() = prefs.getString(KEY_ENGINE, ENGINE_PIPER) ?: ENGINE_PIPER
+    set(value) = prefs.edit().putString(KEY_ENGINE, value).apply()
+
+  /** Voce Piper scelta. */
+  var piperVoice: String
+    get() = prefs.getString(KEY_PIPER, NeuralVoice.DEFAULT) ?: NeuralVoice.DEFAULT
+    set(value) = prefs.edit().putString(KEY_PIPER, value).apply()
+
   /** Legge ad alta voce negli occhiali i messaggi che arrivano (WhatsApp, SMS...). */
   var readMessages: Boolean
     get() = prefs.getBoolean(KEY_READ_MSG, true)
@@ -122,5 +132,10 @@ class SecureStore(context: Context) {
     private const val KEY_ANDROID_VOICE = "android_voice"
     private const val KEY_WAKE = "wake_word"
     private const val KEY_READ_MSG = "read_messages"
+    private const val KEY_ENGINE = "voice_engine"
+    private const val KEY_PIPER = "piper_voice"
+    const val ENGINE_PIPER = "piper"
+    const val ENGINE_ANDROID = "android"
+    const val ENGINE_ELEVEN = "eleven"
   }
 }

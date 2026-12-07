@@ -92,4 +92,5 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.okhttp)
   implementation(libs.vosk.android)
+  implementation(libs.commons.compress)
 }

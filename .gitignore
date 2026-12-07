@@ -10,3 +10,6 @@ build/
 local.properties
 *.jks
 *.keystore
+
+# Librerie native di sherpa-onnx: le scarica la CI
+app/src/main/jniLibs/
