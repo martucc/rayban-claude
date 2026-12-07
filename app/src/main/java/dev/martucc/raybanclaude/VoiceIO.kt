@@ -156,6 +156,10 @@ class Listener(private val context: Context) {
         }
       }
 
+  fun cancel() {
+    recognizer?.let { r -> android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { r.cancel() } } }
+  }
+
   fun destroy() {
     recognizer?.destroy()
     recognizer = null

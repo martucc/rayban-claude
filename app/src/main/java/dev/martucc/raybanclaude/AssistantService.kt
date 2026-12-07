@@ -32,11 +32,19 @@ class AssistantService : Service() {
         this,
         NOTIFICATION_ID,
         buildNotification(),
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+        serviceTypes(),
     )
     Assistant.startWakeLoop()
     return START_STICKY
+  }
+
+  // La posizione in background vale solo se il permesso e' stato concesso.
+  private fun serviceTypes(): Int {
+    var types =
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+    if (LocationHelper(this).hasPermission()) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+    return types
   }
 
   override fun onDestroy() {
