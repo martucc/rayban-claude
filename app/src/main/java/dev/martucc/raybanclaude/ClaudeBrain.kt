@@ -10,10 +10,15 @@ import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaMessageParam
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.BetaTool
+import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.BetaToolResultBlockParam
 import com.anthropic.models.beta.messages.BetaWebSearchTool20260318
 import com.anthropic.models.beta.messages.MessageCreateParams
+import android.util.Log
+import dev.martucc.raybanclaude.tools.AgentTool
+import dev.martucc.raybanclaude.tools.Args
+import dev.martucc.raybanclaude.tools.ToolOutput
+import dev.martucc.raybanclaude.tools.fail
 import java.text.SimpleDateFormat
 import java.time.Duration
 import java.util.Date
@@ -32,18 +37,6 @@ class ClaudeBrain(private val store: SecureStore) {
     fun onStatus(status: String)
   }
 
-  /** Gli strumenti che girano sul telefono. */
-  interface Tools {
-    /** Foto dagli occhiali (JPEG) o null. */
-    suspend fun look(): ByteArray?
-
-    /** Chiama un contatto con conferma implicita; restituisce l'esito da dare a Claude. */
-    suspend fun call(name: String): String
-
-    /** Dove si trova il telefono adesso, se lo sa. */
-    suspend fun location(): String?
-  }
-
   private var client: AnthropicClient? = null
   private var clientKey: String? = null
   private val history = mutableListOf<BetaMessageParam>()
@@ -57,7 +50,12 @@ class ClaudeBrain(private val store: SecureStore) {
    * Manda una domanda a Claude e restituisce la risposta da leggere ad alta voce.
    * [look] scatta una foto dagli occhiali (JPEG) quando Claude decide di guardare.
    */
-  suspend fun ask(question: String, tools: Tools, status: StatusListener): String =
+  suspend fun ask(
+      question: String,
+      tools: List<AgentTool>,
+      where: String?,
+      status: StatusListener,
+  ): String =
       withContext(Dispatchers.IO) {
         val c = clientOrThrow()
         val now = System.currentTimeMillis()
@@ -66,10 +64,10 @@ class ClaudeBrain(private val store: SecureStore) {
         lastActivity = now
 
         history += BetaMessageParam.ofUser(question)
-        val where = runCatching { tools.location() }.getOrNull()
+        val byName = tools.associateBy { it.name }
 
         repeat(MAX_STEPS) {
-          val response = c.beta().messages().create(buildParams(where))
+          val response = c.beta().messages().create(buildParams(where, tools))
           // Rimanda indietro la risposta completa (thinking incluso), senza modificarla.
           history += response.toParam()
 
@@ -78,7 +76,7 @@ class ClaudeBrain(private val store: SecureStore) {
               val results = mutableListOf<BetaContentBlockParam>()
               response.content().forEach { block ->
                 val use = block.toolUse().orElse(null) ?: return@forEach
-                results += runTool(use.name(), use.id(), use._input(), tools, status)
+                results += runTool(byName[use.name()], use.name(), use.id(), use._input(), status)
               }
               history += BetaMessageParam.ofUserOfContentBlockParams(results)
             }
@@ -104,57 +102,72 @@ class ClaudeBrain(private val store: SecureStore) {
       )
 
   private suspend fun runTool(
+      tool: AgentTool?,
       name: String,
       id: String,
       input: JsonValue,
-      tools: Tools,
       status: StatusListener,
   ): BetaContentBlockParam {
-    when (name) {
-      TOOL_CALL -> {
-        @Suppress("UNCHECKED_CAST")
-        val args = runCatching { input.convert(Map::class.java) as Map<String, Any?> }.getOrNull()
-        val who = args?.get("nome")?.toString()?.trim().orEmpty()
-        if (who.isEmpty()) return textResult(id, "Manca il nome del contatto.", error = true)
-        status.onStatus("Chiamo $who…")
-        return textResult(id, tools.call(who))
-      }
-      TOOL_LOOK -> Unit
-      else -> return textResult(id, "Strumento sconosciuto: $name", error = true)
-    }
-    status.onStatus("Guardo…")
-    val jpeg = tools.look()
-    val result =
-        if (jpeg == null) {
-          BetaToolResultBlockParam.builder()
-              .toolUseId(id)
-              .content(
-                  "Foto non disponibile (occhiali scollegati, piegati o permesso negato). " +
-                      "Dillo all'utente in breve."
-              )
-              .isError(true)
-              .build()
-        } else {
-          val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
-          BetaToolResultBlockParam.builder()
-              .toolUseId(id)
-              .contentOfBlocks(
-                  listOf(
-                      BetaToolResultBlockParam.Content.Block.ofImage(
-                          BetaBase64ImageSource.builder()
-                              .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
-                              .data(b64)
-                              .build()
-                      )
-                  )
-              )
-              .build()
+    if (tool == null) return textResult(id, "Strumento sconosciuto: $name", error = true)
+    @Suppress("UNCHECKED_CAST")
+    val args = runCatching { input.convert(Map::class.java) as Map<String, Any?> }.getOrNull() ?: emptyMap()
+    tool.status?.let(status::onStatus)
+    val out =
+        try {
+          tool.run(Args(args))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.e(TAG, "tool $name", e)
+          fail("Errore nello strumento: ${e.message ?: e.javaClass.simpleName}")
         }
     status.onStatus("Ci penso…")
-    return BetaContentBlockParam.ofToolResult(result)
+    return when (out) {
+      is ToolOutput.Text -> textResult(id, out.text.ifBlank { "Fatto." }, out.error)
+      is ToolOutput.Image -> {
+        val blocks =
+            mutableListOf(
+                BetaToolResultBlockParam.Content.Block.ofImage(
+                    BetaBase64ImageSource.builder()
+                        .mediaType(BetaBase64ImageSource.MediaType.IMAGE_JPEG)
+                        .data(Base64.encodeToString(out.jpeg, Base64.NO_WRAP))
+                        .build()
+                )
+            )
+        out.note?.let {
+          blocks += BetaToolResultBlockParam.Content.Block.ofText(BetaTextBlockParam.builder().text(it).build())
+        }
+        BetaContentBlockParam.ofToolResult(
+            BetaToolResultBlockParam.builder().toolUseId(id).contentOfBlocks(blocks).build()
+        )
+      }
+    }
   }
 
-  private fun buildParams(where: String?): MessageCreateParams {
+  /**
+   * Una richiesta secca senza storia e senza strumenti (traduttore dal vivo, riassunti delle
+   * notifiche): usa un modello veloce.
+   */
+  suspend fun quick(system: String, text: String, maxTokens: Long = 600L): String =
+      withContext(Dispatchers.IO) {
+        val params =
+            MessageCreateParams.builder()
+                .model(QUICK_MODEL)
+                .maxTokens(maxTokens)
+                .system(system)
+                .addUserMessage(text)
+                .build()
+        clientOrThrow()
+            .beta()
+            .messages()
+            .create(params)
+            .content()
+            .mapNotNull { it.text().orElse(null)?.text() }
+            .joinToString(" ")
+            .trim()
+      }
+
+  private fun buildParams(where: String?, tools: List<AgentTool>): MessageCreateParams {
     val model = store.model
     val b =
         MessageCreateParams.builder()
@@ -164,10 +177,9 @@ class ClaudeBrain(private val store: SecureStore) {
             .outputConfig(
                 BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(store.effort)).build()
             )
-            .addTool(lookTool)
-            .addTool(callTool)
             .addTool(BetaWebSearchTool20260318.builder().maxUses(3L).build())
             .messages(history.toList())
+    tools.forEach { b.addTool(it.toBeta()) }
     // Se il modello rifiuta per un falso positivo, l'API riprova da sola su un modello di riserva.
     if (FALLBACK_MODELS.any { model.startsWith(it) }) {
       b.fallbacksDefault().addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
@@ -197,74 +209,42 @@ class ClaudeBrain(private val store: SecureStore) {
       - Non chiedere mai dove si trova: lo sai gia' (sotto). Per meteo, ristoranti, farmacie,
         orari e simili usa quella posizione senza chiedere.
 
-      Strumenti:
-      - "$TOOL_LOOK": foto da quello che ha davanti. Usalo da solo, senza chiedere, quando la
-        domanda riguarda qualcosa che vede (cos'e' questo, leggimi, traduci, quanto costa, che
-        pianta e'). Non annunciarlo: l'app dice gia' "guardo".
-      - "$TOOL_CALL": telefonata normale col dialer del telefono (mai WhatsApp). Passa il nome
-        come l'ha detto lui ("mamma", "Marco Rossi"). L'app annuncia il contatto e aspetta tre
-        secondi: se lui dice "annulla" vuol dire che hai capito male il contatto, chiedigli chi
-        intendeva. Se la chiamata parte, rispondi con una parola sola tipo "Fatto" o niente.
+      Cosa sai fare (usa gli strumenti da solo, senza chiedere il permesso):
+      - Vista: con "guarda" vedi quello che ha davanti. Usalo quando la domanda riguarda
+        qualcosa che vede: cos'e' questo, leggimi, traduci il menu o il cartello, riassumi
+        questo foglio, che pianta e', quante calorie ha, quanto costa, e' un buon prezzo.
+        Non annunciarlo: l'app dice gia' "guardo". Per i documenti lunghi fai un riassunto
+        parlato di poche frasi, non leggere tutto.
+      - Scontrini: se ti chiede di salvare uno scontrino o una spesa, guarda e poi usa
+        "spesa" con importo, negozio e categoria.
+      - Memoria: "ricorda" salva note, cose da ricordare e foto ("ricordati questo", "ricorda
+        che ho prestato il trapano a Luca"); "cerca_ricordi" le ritrova. Le note vocali
+        ("prendi nota", "segnati") vanno in "ricorda" con tipo nota.
+      - Parcheggio: "parcheggio" salva o ritrova dove ha lasciato la macchina. Se ti chiede
+        dove ha parcheggiato, digli via e distanza e proponi di portarlo li' a piedi.
+      - Telefono: chiamate ("chiama", mai WhatsApp), messaggi, navigazione con Google Maps,
+        musica, timer, promemoria, sveglie, calendario, torcia, non disturbare, Wi-Fi.
+      - Chiamate: passa il nome come l'ha detto lui. L'app annuncia il contatto e aspetta tre
+        secondi: se lui dice "annulla" hai capito male il contatto, chiedigli chi intendeva.
+        Se la chiamata parte, rispondi con una parola sola tipo "Fatto" o niente.
+      - Messaggi: "messaggio" manda WhatsApp (predefinito) o SMS. L'app rilegge destinatario e
+        testo e chiede conferma da sola, tu non chiedere prima. Scrivi il testo come lo
+        scriverebbe lui: in prima persona, informale, senza firme. Per leggere i messaggi
+        arrivati usa "notifiche"; per rispondere a uno di quelli usa "rispondi".
+      - Briefing del mattino ("buongiorno", "com'e' la giornata"): meteo di oggi dove si
+        trova (ricerca web), impegni con "agenda", promemoria di oggi e due o tre notizie
+        italiane importanti. Tutto in poche frasi, con il tuo stile.
+      - Traduttore dal vivo: se deve capire qualcuno che parla un'altra lingua usa
+        "traduttore". Per dire qualcosa in un'altra lingua scrivi la traduzione e basta.
       - Ricerca web per notizie, meteo, orari, prezzi e fatti recenti.
+      - Quando uno strumento ha funzionato conferma in poche parole ("Fatto, timer di dieci
+        minuti"). Se fallisce spiegagli cosa fare in una frase.
 
       Ora e data: $now.
       Posizione del telefono: $place.
     """
         .trimIndent()
   }
-
-  private val callTool: BetaTool =
-      BetaTool.builder()
-          .name(TOOL_CALL)
-          .description(
-              "Fa una telefonata normale a un contatto della rubrica del telefono, dopo aver " +
-                  "annunciato il nome e lasciato tre secondi all'utente per dire 'annulla'."
-          )
-          .inputSchema(
-              BetaTool.InputSchema.builder()
-                  .properties(
-                      BetaTool.InputSchema.Properties.builder()
-                          .putAdditionalProperty(
-                              "nome",
-                              JsonValue.from(
-                                  mapOf(
-                                      "type" to "string",
-                                      "description" to "Nome del contatto come detto dall'utente",
-                                  )
-                              ),
-                          )
-                          .build()
-                  )
-                  .required(listOf("nome"))
-                  .build()
-          )
-          .build()
-
-  private val lookTool: BetaTool =
-      BetaTool.builder()
-          .name(TOOL_LOOK)
-          .description(
-              "Scatta una foto con la fotocamera degli occhiali e la restituisce. Mostra quello " +
-                  "che l'utente ha davanti agli occhi in questo momento."
-          )
-          .inputSchema(
-              BetaTool.InputSchema.builder()
-                  .properties(
-                      BetaTool.InputSchema.Properties.builder()
-                          .putAdditionalProperty(
-                              "motivo",
-                              JsonValue.from(
-                                  mapOf(
-                                      "type" to "string",
-                                      "description" to "Cosa stai cercando nella foto",
-                                  )
-                              ),
-                          )
-                          .build()
-                  )
-                  .build()
-          )
-          .build()
 
   private fun clientOrThrow(): AnthropicClient {
     val key = store.apiKey ?: throw IllegalStateException("Manca la chiave API: aprila nelle impostazioni.")
@@ -281,8 +261,8 @@ class ClaudeBrain(private val store: SecureStore) {
   }
 
   companion object {
-    const val TOOL_LOOK = "guarda"
-    const val TOOL_CALL = "chiama"
+    private const val TAG = "ClaudeBrain"
+    private const val QUICK_MODEL = "claude-haiku-5-5"
     private const val MAX_STEPS = 6
     private const val MAX_HISTORY = 40
     private const val IDLE_RESET_MS = 10 * 60 * 1000L

@@ -25,6 +25,18 @@ occhiali ◀──BT HFP── sintesi vocale Android
   telefono a `api.anthropic.com`. Nessun server intermedio.
 - **Chiave API**: cifrata con AES-256-GCM e chiave nell'Android Keystore; backup disattivati.
 
+## Cosa puoi chiedere
+
+- **Vista**: "cosa ho davanti?", "traducimi il menu", "riassumi questo foglio", "che pianta e'?", "quante calorie?", "salva questo scontrino".
+- **Telefono**: "chiama mamma", "scrivi a Marco su WhatsApp che arrivo", "portami a casa", "metti i Pink Floyd su Spotify", "alza il volume", "timer 10 minuti per la pasta", "ricordami alle 18 di chiamare il meccanico", "sveglia alle 7", "aggiungi in calendario cena venerdi' alle 21", "accendi la torcia", "non disturbare".
+- **Memoria**: "prendi nota...", "ricordati questo" (con foto), "dove ho messo...?", "questa e' casa mia" (luogo salvato).
+- **Parcheggio**: "ho parcheggiato qui", "dove ho parcheggiato?". Martucc Drive 2 lo salva da solo quando spegni la Mazda.
+- **Messaggi**: con "Hey Claude" attivo e l'accesso alle notifiche, i messaggi in arrivo vengono letti negli occhiali e puoi rispondere a voce.
+- **Giornata**: "buongiorno" (meteo, agenda, promemoria, notizie), "riepilogo spese del mese".
+- **Traduttore**: "traduci quello che dice, parla spagnolo". Di' "stop" per uscire.
+
+Note e spese finiscono anche in `Documenti/Claude` sul telefono.
+
 ## Installazione
 
 1. **Chiave API**: creala su [console.anthropic.com](https://console.anthropic.com) e imposta
