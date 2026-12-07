@@ -62,6 +62,7 @@ object Assistant {
       val elevenVoiceId: String = SecureStore.DEFAULT_ELEVEN_VOICE,
       val androidVoice: String? = null,
       val readMessages: Boolean = true,
+      val musicWake: String = SecureStore.MUSIC_WAKE_PHONE,
       val modelDownload: Int? = null,
       val voiceEngine: String = SecureStore.ENGINE_PIPER,
       val piperVoice: String = NeuralVoice.DEFAULT,
@@ -160,6 +161,7 @@ object Assistant {
             elevenVoiceId = store.elevenVoiceId,
             androidVoice = store.androidVoice,
             readMessages = store.readMessages,
+            musicWake = store.musicWake,
             voiceEngine = store.voiceEngine,
             piperVoice = store.piperVoice,
             piperReady = speaker.neural.isDownloaded(store.piperVoice),
@@ -222,6 +224,11 @@ object Assistant {
     store.piperVoice = piperVoice
     refreshSettings()
     prepareVoice()
+  }
+
+  fun setMusicWake(mode: String) {
+    store.musicWake = mode
+    refreshSettings()
   }
 
   fun setReadMessages(on: Boolean) {
@@ -308,22 +315,36 @@ object Assistant {
         _ui.update { it.copy(modelDownload = null) }
       }
       while (true) {
+        val music = device.musicActive
         val event =
-            if (device.musicActive) {
-              // Il microfono degli occhiali (SCO) interromperebbe la musica: aspetto la pausa.
-              router.release()
-              setPhase(Phase.WAITING_WAKE, "Musica in corso: mettila in pausa (tocca gli occhiali) e di' \"Hey Claude\"")
-              waitWhileMusic()
-            } else {
-              router.routeToGlasses()
-              setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
-              waitForWakeOrButton()
+            when {
+              !music -> {
+                router.routeToGlasses()
+                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
+                waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { device.musicActive }
+              }
+              store.musicWake == SecureStore.MUSIC_WAKE_PHONE -> {
+                // Il canale "chiamata" verso gli occhiali rovinerebbe la musica: ascolto dal telefono.
+                router.release()
+                setPhase(Phase.WAITING_WAKE, "Musica in corso: ti ascolto dal microfono del telefono")
+                waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true) { !device.musicActive }
+              }
+              store.musicWake == SecureStore.MUSIC_WAKE_GLASSES -> {
+                router.routeToGlasses()
+                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (musica in qualita' ridotta)")
+                waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { false }
+              }
+              else -> {
+                router.release()
+                setPhase(Phase.WAITING_WAKE, "Musica in corso: mettila in pausa e di' \"Hey Claude\"")
+                waitFor(null, phoneMic = false, listen = false) { !device.musicActive }
+              }
             }
         when (event) {
           null,
           WakeEvent.Music -> continue
-          WakeEvent.Wake -> runSession { conversation() }
-          is WakeEvent.Announce -> runSession { announceAndListen(event) }
+          WakeEvent.Wake -> withMusicPaused { runSession { conversation() } }
+          is WakeEvent.Announce -> withMusicPaused { runSession { announceAndListen(event) } }
         }
         // Dopo una risposta lascia respirare il Bluetooth prima di riaprire il microfono.
         delay(300)
@@ -345,46 +366,65 @@ object Assistant {
     job.join()
   }
 
-  /** Attende "Hey Claude", il bottone, un annuncio, oppure che parta la musica. */
-  private suspend fun waitForWakeOrButton(): WakeEvent? = coroutineScope {
-    val heard = async { if (wake.awaitWakeWord(WakeWordDetector.scoInput(appContext))) WakeEvent.Wake else null }
+  /**
+   * Attende "Hey Claude" (se [listen]), il bottone o un annuncio. Esce con [WakeEvent.Music]
+   * quando [exitWhen] diventa vero (la musica parte o si ferma: cambia il microfono da usare).
+   */
+  private suspend fun waitFor(
+      input: android.media.AudioDeviceInfo?,
+      phoneMic: Boolean,
+      listen: Boolean = true,
+      exitWhen: () -> Boolean,
+  ): WakeEvent? = coroutineScope {
+    val heard = async {
+      if (!listen) kotlinx.coroutines.awaitCancellation()
+      if (wake.awaitWakeWord(input, phoneMic)) WakeEvent.Wake else null
+    }
     val pressed = async {
       manualTrigger.receive()
       WakeEvent.Wake
     }
     val announce = async { announcements.receive() }
-    val music = async {
-      while (!device.musicActive) delay(1_000)
+    val change = async {
+      // Un attimo di tolleranza: tra un brano e l'altro la musica "si ferma" per poco.
+      var hits = 0
+      while (hits < 2) {
+        delay(1_000)
+        hits = if (exitWhen()) hits + 1 else 0
+      }
       WakeEvent.Music
     }
     val result: WakeEvent? = select {
       heard.onAwait { it }
       pressed.onAwait { it }
       announce.onAwait { it }
-      music.onAwait { it }
+      change.onAwait { it }
     }
     coroutineContext.cancelChildren()
     result
   }
 
-  /** Con la musica accesa: si parla solo col bottone o per gli annunci. */
-  private suspend fun waitWhileMusic(): WakeEvent? = coroutineScope {
-    val pressed = async {
-      manualTrigger.receive()
-      WakeEvent.Wake
+  /** Mette in pausa la musica mentre parliamo (focus audio temporaneo) e poi la fa ripartire. */
+  private suspend fun withMusicPaused(block: suspend () -> Unit) {
+    val am = appContext.getSystemService(AudioManager::class.java)
+    val req =
+        if (device.musicActive) {
+          android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+              .setAudioAttributes(
+                  android.media.AudioAttributes.Builder()
+                      .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                      .build()
+              )
+              .build()
+              .also { runCatching { am.requestAudioFocus(it) } }
+        } else null
+    try {
+      if (req != null) delay(400)
+      block()
+    } finally {
+      req?.let { runCatching { am.abandonAudioFocusRequest(it) } }
     }
-    val announce = async { announcements.receive() }
-    val stopped = async {
-      while (device.musicActive) delay(1_000)
-      null
-    }
-    val result: WakeEvent? = select {
-      pressed.onAwait { it }
-      announce.onAwait { it }
-      stopped.onAwait { it }
-    }
-    coroutineContext.cancelChildren()
-    result
   }
 
   // ---------- Annunci (promemoria, messaggi in arrivo) ----------

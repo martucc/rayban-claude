@@ -109,6 +109,29 @@ fun SettingsScreen(
           Assistant::setWakeEnabled,
       )
       Divider()
+      Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
+      Text(
+          when (ui.musicWake) {
+            SecureStore.MUSIC_WAKE_PHONE ->
+                "Ti sento dal microfono del telefono, la musica resta perfetta. Meglio se il telefono non è in fondo alla tasca."
+            SecureStore.MUSIC_WAKE_GLASSES ->
+                "Ti sento dagli occhiali, ma la musica passa in qualità telefonata finché suona."
+            else -> "Niente \"Hey Claude\" con la musica: mettila in pausa toccando gli occhiali."
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = Palette.TextDim,
+      )
+      Spacer(Modifier.height(8.dp))
+      Segmented(
+          listOf(
+              SecureStore.MUSIC_WAKE_PHONE to "Telefono",
+              SecureStore.MUSIC_WAKE_GLASSES to "Occhiali",
+              SecureStore.MUSIC_WAKE_OFF to "Spento",
+          ),
+          ui.musicWake,
+          Assistant::setMusicWake,
+      )
+      Divider()
       ToggleRow(
           "Leggimi i messaggi in arrivo",
           "Solo con gli occhiali collegati e \"Hey Claude\" attivo",
