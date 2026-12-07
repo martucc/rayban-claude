@@ -4,6 +4,8 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.jetbrains.kotlin.android)
   alias(libs.plugins.compose.compiler)
+  // Screenshot della grafica in CI (nessun telefono necessario).
+  id("app.cash.paparazzi") version "2.0.0-alpha02"
 }
 
 // Firma stabile: in CI il keystore arriva dai secret di GitHub, cosi' ogni APK nuovo
@@ -92,4 +94,6 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.okhttp)
   implementation(libs.vosk.android)
+  implementation(libs.commons.compress)
+  testImplementation("junit:junit:4.13.2")
 }
