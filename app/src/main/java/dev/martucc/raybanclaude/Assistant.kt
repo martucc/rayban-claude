@@ -113,8 +113,20 @@ object Assistant {
       done()
     }
   }
+  /** Frasi che chiudono la conversazione (dette da sole o quasi). */
   private val STOP_WORDS =
-      setOf("basta", "stop", "fine", "grazie basta", "ok basta", "chiudi", "ciao", "grazie ciao")
+      setOf(
+          "basta", "stop", "fine", "chiudi", "ciao", "annulla", "niente", "lascia stare", "lascia perdere",
+          "non importa", "a posto", "tutto a posto", "sono a posto", "è tutto", "e tutto", "nient'altro",
+          "niente altro", "no grazie", "grazie", "ok grazie", "okay grazie", "va bene grazie", "perfetto grazie",
+          "grazie mille", "grazie ciao", "ciao grazie", "grazie basta", "ok basta", "ok ciao", "a dopo",
+          "ci sentiamo", "buonanotte", "ottimo grazie", "apposto", "ok apposto", "ok a posto", "no niente",
+          "no basta", "no", "nulla", "no nulla", "stop stop", "zitto", "silenzio", "fermati", "smettila",
+      )
+  private val STOP_STARTS = listOf("annulla", "stop", "basta", "lascia stare", "lascia perdere", "fermati", "chiudi")
+  private val GOODBYES = listOf("Ok, a dopo.", "Ricevuto, chiudo.", "Va bene, sono qui se serve.", "Ok, mi metto da parte.")
+  /** Claude mette questo segno in fondo quando non si aspetta risposta: niente riascolto. */
+  private const val END_MARK = "[[fine]]"
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
   private lateinit var appContext: Context
@@ -187,6 +199,7 @@ object Assistant {
     brain.onConversationEnd = { turns -> scope.launch(Dispatchers.IO) { runCatching { mind.digest(turns) } } }
     toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders, profile)
     Reminders.ensureChannel(appContext)
+    Chime.init(appContext)
     Chime.style = store.chimeStyle
     if (speaker.neural.crashedLastTime()) {
       // L'ultima volta la voce neurale ha fatto chiudere l'app: torno alla voce di Android.
@@ -547,6 +560,7 @@ object Assistant {
     }
     try {
       var silentRounds = 0
+      var answered = 0
       while (true) {
         val onGlasses = router.routeToGlasses()
         if (!onGlasses && silentRounds == 0 && _ui.value.history.isEmpty()) {
@@ -559,18 +573,22 @@ object Assistant {
         val heard = listener.listenOnce { p -> _ui.update { it.copy(partial = p) } }
         _ui.update { it.copy(partial = "") }
         if (heard == null) {
-          if (store.conversationMode && ++silentRounds < maxSilentRounds) continue
+          // Dopo una risposta, il silenzio vuol dire "ho finito": non insisto.
+          if (store.conversationMode && answered == 0 && ++silentRounds < maxSilentRounds) continue
           break
         }
         silentRounds = 0
         if (isStopWord(heard)) {
-          say("Ok, a dopo.")
           Chime.done(router.routed)
+          say(GOODBYES.random())
           break
         }
+        // "Ho capito": suono di chiusura dell'ascolto, poi parte il "sto pensando".
+        Chime.done(router.routed)
         val context = pendingContext
         pendingContext = null
-        handleQuestion(heard, context)
+        val finished = handleQuestion(heard, context)
+        answered++
         pendingTranslator?.let { (tag, name) ->
           pendingTranslator = null
           translatorLoop(tag, name)
@@ -583,7 +601,7 @@ object Assistant {
           phone.awaitCallEnd()
           break
         }
-        if (!store.conversationMode) break
+        if (!store.conversationMode || finished) break
       }
     } catch (e: CancellationException) {
       throw e
@@ -598,11 +616,12 @@ object Assistant {
     }
   }
 
-  private suspend fun handleQuestion(question: String, context: String? = null) {
+  /** Risponde; restituisce true se la conversazione e' finita (Claude non aspetta risposta). */
+  private suspend fun handleQuestion(question: String, context: String? = null): Boolean {
     setPhase(Phase.THINKING, "Ci penso…")
     currentPhoto = null
     val prompt = if (context != null) "[$context]\n$question" else question
-    val answer =
+    val rawAnswer =
         try {
           val where = runCatching { location.current()?.describe() }.getOrNull()
           brain.ask(prompt, toolbox.all(), where) { s -> _ui.update { it.copy(status = s) } }
@@ -621,6 +640,8 @@ object Assistant {
           Log.e(TAG, "ask failed", e)
           "Qualcosa e' andato storto: ${e.message}"
         }
+    val finished = rawAnswer.contains(END_MARK, ignoreCase = true)
+    val answer = rawAnswer.replace(END_MARK, "", ignoreCase = true).trim().ifEmpty { "Fatto." }
     _ui.update { it.copy(history = it.history + Exchange(question, answer, currentPhoto)) }
     // Quando la conversazione resta ferma, la memoria la rilegge e impara.
     digestJob?.cancel()
@@ -630,6 +651,7 @@ object Assistant {
     }
     setPhase(Phase.SPEAKING, "Parlo…")
     say(answer)
+    return finished
   }
 
   /** Quello che gli strumenti usano per parlare, ascoltare e guardare. */
@@ -722,11 +744,17 @@ object Assistant {
   }
 
 
-  private fun isStopWord(text: String): Boolean =
-      text.lowercase().trim().trimEnd('.', '!') in STOP_WORDS
+  private fun isStopWord(text: String): Boolean {
+    val t = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
+    if (t in STOP_WORDS) return true
+    // "annulla, niente", "stop grazie", "basta così": comandi corti che iniziano per stop.
+    return t.split(' ').size <= 4 && STOP_STARTS.any { t == it || t.startsWith("$it ") }
+  }
 
-  private fun setPhase(phase: Phase, status: String) =
-      _ui.update { it.copy(phase = phase, status = status) }
+  private fun setPhase(phase: Phase, status: String) {
+    if (phase == Phase.THINKING) Chime.startThinking(router.routed) else Chime.stopThinking()
+    _ui.update { it.copy(phase = phase, status = status) }
+  }
 
   private const val SCO_RELEASE_MS = 500L
   private const val TRANSLATOR_SILENT_ROUNDS = 6
