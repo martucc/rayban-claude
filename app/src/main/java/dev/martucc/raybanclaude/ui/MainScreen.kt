@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 private val TABS =
     listOf(
         Tab("Parla", Icons.Outlined.GraphicEq),
+        Tab("Memoria", Icons.Outlined.AutoAwesome),
         Tab("Cosa so fare", Icons.AutoMirrored.Outlined.MenuBook),
         Tab("Impostazioni", Icons.Outlined.Settings),
     )
@@ -48,7 +50,8 @@ fun MainScreen(
   AppTheme {
     val ui by Assistant.ui.collectAsStateWithLifecycle()
     val glasses by Assistant.glasses.state.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(if (ui.hasApiKey) 0 else 2) }
+    val profile by Assistant.profile.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(if (ui.hasApiKey) 0 else 3) }
 
     Box(
         Modifier.fillMaxSize()
@@ -89,8 +92,9 @@ fun MainScreen(
             label = "tab",
         ) { current ->
           when (current) {
-            0 -> HomeScreen(ui, glasses, padding, onOpenSettings = { tab = 2 }, onRegister = onRegister)
-            1 -> GuideScreen(padding)
+            0 -> HomeScreen(ui, glasses, padding, onOpenSettings = { tab = 3 }, onRegister = onRegister)
+            1 -> MemoryScreen(profile, padding)
+            2 -> GuideScreen(padding)
             else -> SettingsScreen(ui, glasses, padding, onRegister, onUnregister, onRequestCamera)
           }
         }

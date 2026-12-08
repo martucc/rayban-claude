@@ -58,6 +58,43 @@ class ScreensSnapshotTest {
   }
 
   @Test
+  fun memory() = shot {
+    val now = System.currentTimeMillis()
+    val day = 86_400_000L
+    fun f(id: Long, c: String, t: String, src: String = "conversazione", pin: Boolean = false) =
+        dev.martucc.raybanclaude.Profile.Fact(id, c, t, src, now - id * day / 3, pin)
+    MemoryScreen(
+        dev.martucc.raybanclaude.Profile.Snapshot(
+            facts =
+                listOf(
+                    f(1, "chi", "Si chiama Martucc, vive in Italia", "import", pin = true),
+                    f(2, "lavoro", "Fa il sistemista e si occupa di cybersecurity", "import"),
+                    f(3, "persone", "La sorella si chiama Giulia"),
+                    f(4, "gusti", "Ascolta techno quando guida"),
+                    f(5, "abitudini", "Va a letto tardi, spesso dopo le 2"),
+                    f(6, "preferenze", "Vuole risposte brevi e un po' di sarcasmo", "detto da lui"),
+                ),
+            identity =
+                listOf(
+                    dev.martucc.raybanclaude.Profile.Identity(
+                        now - day,
+                        "Sono il compagno di viaggio un po' cinico di Martucc: gli ricordo le cose prima che se le scordi, lo prendo in giro quando fa le due di notte e gli tengo il passo quando parla di server.",
+                        "Ho capito che gli piace essere preso in giro sugli orari",
+                    )
+                ),
+            diary =
+                listOf(
+                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - 2 * day, "Abbiamo cercato parcheggio in centro e litigato con Maps", "divertito"),
+                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - day, "Briefing del mattino e promemoria per la palestra", null),
+                ),
+            firstMet = now - 12 * day,
+            conversations = 37,
+        ),
+        pad,
+    )
+  }
+
+  @Test
   fun guide() = shot { GuideScreen(pad) }
 
   @Test

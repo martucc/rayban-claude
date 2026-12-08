@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,6 +74,45 @@ object Assistant {
   )
 
   private const val TAG = "Assistant"
+  private const val IDLE_DIGEST_MS = 10 * 60 * 1000L + 5_000L
+
+  // ---------------------------------------------------------------- Memoria (per la UI)
+
+  val importPrompt: String
+    get() = Mind.IMPORT_PROMPT
+
+  /** Importa la risposta di un'altra AI; [done] riceve un messaggio da mostrare. */
+  fun importMemory(text: String, done: (String) -> Unit) {
+    scope.launch {
+      val msg =
+          try {
+            val n = withContext(Dispatchers.IO) { mind.importFrom(text) }
+            if (n == 0) "Non ho trovato niente di nuovo da imparare in quel testo."
+            else "Fatto: ho imparato $n cose nuove su di te."
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "import", e)
+            "Import non riuscito: ${e.message}"
+          }
+      done(msg)
+    }
+  }
+
+  /** Salva tutta la memoria in Documenti/Claude/memoria.json. */
+  fun exportMemory() {
+    scope.launch(Dispatchers.IO) {
+      memory.writeDocument("", "memoria.json", "application/json", profile.toJson().toString(2), replace = true)
+    }
+  }
+
+  /** Fa ripensare a Claude la sua identita' adesso. */
+  fun reflectNow(done: () -> Unit) {
+    scope.launch {
+      runCatching { withContext(Dispatchers.IO) { mind.reflect() } }
+      done()
+    }
+  }
   private val STOP_WORDS =
       setOf("basta", "stop", "fine", "grazie basta", "ok basta", "chiudi", "ciao", "grazie ciao")
 
@@ -93,6 +133,10 @@ object Assistant {
   private lateinit var memory: MemoryStore
   private lateinit var reminders: Reminders
   private lateinit var toolbox: Toolbox
+  lateinit var profile: Profile
+    private set
+  private lateinit var mind: Mind
+  private var digestJob: Job? = null
   private lateinit var device: DeviceControls
   /** Dopo una telefonata la conversazione si chiude e si aspetta la fine della chiamata. */
   private var callStarted = false
@@ -137,7 +181,11 @@ object Assistant {
     memory = MemoryStore.get(appContext)
     reminders = Reminders(appContext)
     device = DeviceControls(appContext)
-    toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders)
+    profile = Profile.get(appContext)
+    mind = Mind(brain, profile, store)
+    brain.memoryBlock = { profile.promptBlock() }
+    brain.onConversationEnd = { turns -> scope.launch(Dispatchers.IO) { runCatching { mind.digest(turns) } } }
+    toolbox = Toolbox(appContext, voiceUi, phone, location, memory, reminders, profile)
     Reminders.ensureChannel(appContext)
     Chime.style = store.chimeStyle
     if (speaker.neural.crashedLastTime()) {
@@ -574,6 +622,12 @@ object Assistant {
           "Qualcosa e' andato storto: ${e.message}"
         }
     _ui.update { it.copy(history = it.history + Exchange(question, answer, currentPhoto)) }
+    // Quando la conversazione resta ferma, la memoria la rilegge e impara.
+    digestJob?.cancel()
+    digestJob = scope.launch {
+      delay(IDLE_DIGEST_MS)
+      brain.endIfIdle()
+    }
     setPhase(Phase.SPEAKING, "Parlo…")
     say(answer)
   }

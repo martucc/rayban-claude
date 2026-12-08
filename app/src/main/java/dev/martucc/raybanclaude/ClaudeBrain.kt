@@ -41,9 +41,30 @@ class ClaudeBrain(private val store: SecureStore) {
   private var clientKey: String? = null
   private val history = mutableListOf<BetaMessageParam>()
   private var lastActivity = 0L
+  private val turns = mutableListOf<Mind.Turn>()
+
+  /** Cosa sa di Martucc e chi e' lui (dalla memoria a lungo termine). */
+  @Volatile var memoryBlock: () -> String = { "" }
+
+  /** Chiamato a fine conversazione con lo scambio completo, per imparare qualcosa. */
+  @Volatile var onConversationEnd: ((List<Mind.Turn>) -> Unit)? = null
+
+  @Synchronized
+  private fun flushTurns() {
+    if (turns.isEmpty()) return
+    val copy = turns.toList()
+    turns.clear()
+    onConversationEnd?.invoke(copy)
+  }
 
   fun resetConversation() {
     history.clear()
+    flushTurns()
+  }
+
+  /** Chiude la conversazione se e' ferma da un po' (cosi' la memoria impara subito). */
+  fun endIfIdle() {
+    if (System.currentTimeMillis() - lastActivity >= IDLE_RESET_MS) resetConversation()
   }
 
   /**
@@ -60,7 +81,7 @@ class ClaudeBrain(private val store: SecureStore) {
         val c = clientOrThrow()
         val now = System.currentTimeMillis()
         // Conversazione nuova dopo un po' di silenzio o se e' diventata lunga.
-        if (now - lastActivity > IDLE_RESET_MS || history.size > MAX_HISTORY) history.clear()
+        if (now - lastActivity > IDLE_RESET_MS || history.size > MAX_HISTORY) resetConversation()
         lastActivity = now
 
         history += BetaMessageParam.ofUser(question)
@@ -89,6 +110,7 @@ class ClaudeBrain(private val store: SecureStore) {
                       .mapNotNull { it.text().orElse(null)?.text() }
                       .joinToString(" ")
                       .trim()
+              synchronized(this@ClaudeBrain) { turns += Mind.Turn(question, text) }
               return@withContext text.ifEmpty { "Non ho una risposta." }
             }
           }
@@ -148,11 +170,11 @@ class ClaudeBrain(private val store: SecureStore) {
    * Una richiesta secca senza storia e senza strumenti (traduttore dal vivo, riassunti delle
    * notifiche): usa un modello veloce.
    */
-  suspend fun quick(system: String, text: String, maxTokens: Long = 600L): String =
+  suspend fun quick(system: String, text: String, maxTokens: Long = 600L, model: String = QUICK_MODEL): String =
       withContext(Dispatchers.IO) {
         val params =
             MessageCreateParams.builder()
-                .model(QUICK_MODEL)
+                .model(model)
                 .maxTokens(maxTokens)
                 .system(system)
                 .addUserMessage(text)
@@ -243,10 +265,22 @@ class ClaudeBrain(private val store: SecureStore) {
       - Quando uno strumento ha funzionato conferma in poche parole ("Fatto, timer di dieci
         minuti"). Se fallisce spiegagli cosa fare in una frase.
 
+      - Memoria su di lui: sotto trovi quello che sai di Martucc e la tua identita'. Usalo con
+        naturalezza, come un amico che si ricorda le cose (non elencarlo, non dire "secondo la
+        mia memoria"). Quando ti dice qualcosa di importante su di se' ("sono allergico...",
+        "mia sorella si chiama...", "d'ora in poi chiamami...") salvalo subito con "profilo".
+        Se ti dice che un ricordo e' sbagliato o di dimenticarlo, usa "profilo" per toglierlo.
+        I ricordi automatici si aggiornano anche da soli a fine conversazione.
+
       Ora e data: $now.
       Posizione del telefono: $place.
     """
-        .trimIndent()
+        .trimIndent() + memorySection()
+  }
+
+  private fun memorySection(): String {
+    val block = runCatching { memoryBlock() }.getOrDefault("")
+    return if (block.isBlank()) "" else "\n\n--- Memoria ---\n$block"
   }
 
   private fun clientOrThrow(): AnthropicClient {
