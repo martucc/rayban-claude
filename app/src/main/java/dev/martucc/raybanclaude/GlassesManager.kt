@@ -212,7 +212,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
       }
       return kotlinx.coroutines.coroutineScope {
         val heard = async {
-          speech.transcriptions.first { r -> r.text.isNotBlank() && matches(r.text) }
+          speech.transcriptions.first { r -> r != null && r.text.isNotBlank() && matches(r.text) }
           true
         }
         val failed = async {
