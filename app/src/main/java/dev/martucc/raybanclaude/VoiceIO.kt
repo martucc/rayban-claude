@@ -214,13 +214,18 @@ class Speaker(context: Context, private val store: SecureStore) {
 
   init {
     tts =
-        TextToSpeech(appContext) { status ->
-          if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale.ITALIAN
-            ready = true
-            applyAndroidVoice()
-          }
-        }
+        // Il motore Google ha la pronuncia italiana migliore; se manca Android usa quello di sistema.
+        TextToSpeech(
+            appContext,
+            { status ->
+              if (status == TextToSpeech.SUCCESS) {
+                tts.language = Locale.ITALIAN
+                ready = true
+                applyAndroidVoice()
+              }
+            },
+            GOOGLE_TTS,
+        )
   }
 
   /** Voci italiane installate sul telefono: (nome tecnico, etichetta). */
@@ -229,10 +234,16 @@ class Speaker(context: Context, private val store: SecureStore) {
     return runCatching {
           tts.voices
               .filter { it.locale.language == "it" }
-              .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
-              .map { v ->
-                val net = if (v.isNetworkConnectionRequired) " · online" else ""
-                v.name to "${v.name.substringAfter("it-it-").substringBefore("-local")}$net"
+              .filter { Voice.QUALITY_NORMAL <= it.quality }
+              .sortedWith(
+                  compareByDescending<Voice> { it.isNetworkConnectionRequired }
+                      .thenByDescending { it.quality }
+                      .thenBy { it.name }
+              )
+              .mapIndexed { i, v ->
+                val code = v.name.substringAfter("it-it-x-", v.name).substringBefore("-").uppercase()
+                val net = if (v.isNetworkConnectionRequired) "online" else "offline"
+                v.name to "${code.take(4)} · $net"
               }
         }
         .getOrDefault(emptyList())
@@ -257,7 +268,7 @@ class Speaker(context: Context, private val store: SecureStore) {
       Log.w(TAG, "ElevenLabs fallito, uso un'altra voce", ok.exceptionOrNull())
     }
     if (engine != SecureStore.ENGINE_ANDROID && neural.isDownloaded(store.piperVoice)) {
-      val ok = runCatching { neural.speak(store.piperVoice, text, attributes(overCall)) }
+      val ok = runCatching { neural.speak(store.piperVoice, Pronuncia.forEspeak(text), attributes(overCall)) }
       if (ok.isSuccess) return
       if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
       Log.w(TAG, "Voce neurale fallita, uso la voce Android", ok.exceptionOrNull())
@@ -368,6 +379,7 @@ class Speaker(context: Context, private val store: SecureStore) {
   }
 
   companion object {
+    private const val GOOGLE_TTS = "com.google.android.tts"
     private const val TAG = "Speaker"
     // Bassa latenza e italiano supportato.
     private const val ELEVEN_MODEL = "eleven_flash_v2_5"

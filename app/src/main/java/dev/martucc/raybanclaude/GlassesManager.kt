@@ -45,6 +45,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class GlassesManager(private val context: Context, private val scope: CoroutineScope) {
 
+  private val prefs = context.getSharedPreferences("glasses", Context.MODE_PRIVATE)
+
   data class State(
       val registration: RegistrationState = RegistrationState.UNAVAILABLE,
       val hasDevice: Boolean = false,
@@ -63,6 +65,8 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   private var sessionJobs = mutableListOf<Job>()
   private val cameraMutex = Mutex()
   private var started = false
+  private var retryJob: Job? = null
+  @Volatile private var lastDevices = 0
 
   /** Da chiamare dopo Wearables.initialize(). */
   fun start() {
@@ -71,7 +75,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     scope.launch {
       Wearables.registrationState.collect { reg ->
         _state.value = _state.value.copy(registration = reg)
-        if (reg == RegistrationState.REGISTERED) {
+        if (reg == RegistrationState.REGISTERED && lastDevices > 0) {
           refreshCameraPermission()
           ensureSession()
         }
@@ -79,6 +83,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     }
     scope.launch {
       Wearables.devices.collect { devices ->
+        lastDevices = devices.size
         _state.value = _state.value.copy(hasDevice = devices.isNotEmpty())
         if (devices.isNotEmpty() && _state.value.registration == RegistrationState.REGISTERED) {
           ensureSession()
@@ -94,22 +99,43 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
 
   fun unregister(activity: Activity) = Wearables.startUnregistration(activity)
 
+  /**
+   * Chiede all'SDK lo stato del permesso fotocamera. Senza occhiali collegati l'SDK risponde
+   * "non disponibile": in quel caso teniamo buono l'ultimo stato noto (salvato su disco), cosi'
+   * l'app non richiede il permesso a ogni avvio.
+   */
   suspend fun refreshCameraPermission() {
     if (!started) return
+    if (_state.value.cameraPermission == null && prefs.getBoolean(KEY_CAM, false)) {
+      _state.value = _state.value.copy(cameraPermission = true)
+    }
     Wearables.checkPermissionStatus(Permission.CAMERA)
         .onSuccess { status ->
-          _state.value = _state.value.copy(cameraPermission = status == PermissionStatus.Granted)
+          when (status) {
+            PermissionStatus.Granted -> rememberCamera(true)
+            PermissionStatus.Denied -> if (lastDevices > 0) rememberCamera(false)
+            else -> Unit
+          }
         }
         .onFailure { error, _ -> Log.w(TAG, "checkPermission: ${error.description}") }
   }
 
-  fun onCameraPermissionResult(granted: Boolean) {
+  private fun rememberCamera(granted: Boolean) {
+    prefs.edit().putBoolean(KEY_CAM, granted).apply()
     _state.value = _state.value.copy(cameraPermission = granted)
   }
+
+  fun onCameraPermissionResult(granted: Boolean) {
+    rememberCamera(granted)
+  }
+
+  /** Richiesta permesso dall'app (la imposta MainActivity): usata quando serve davvero. */
+  @Volatile var askCameraPermission: (() -> Unit)? = null
 
   /** Crea (o ricrea) la sessione col dispositivo se non ce n'e' una viva. */
   fun ensureSession() {
     if (!started) return
+    if (lastDevices == 0) return
     val current = session
     if (current != null && current.state.value !in TERMINAL_SESSION) return
     sessionJobs.forEach { it.cancel() }
@@ -119,15 +145,63 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
           session = created
           sessionJobs +=
               scope.launch {
-                created.state.collect { s -> _state.value = _state.value.copy(session = s) }
+                created.state.collect { s ->
+                  _state.value = _state.value.copy(session = s)
+                  if (s == DeviceSessionState.STARTED) {
+                    retryJob?.cancel()
+                    // Errori di collegamento vecchi non servono piu'.
+                    if (_state.value.lastError?.startsWith(CONNECT_PREFIX) == true) clearError()
+                    refreshCameraPermission()
+                  }
+                  if (s in TERMINAL_SESSION) scheduleRetry()
+                }
               }
           sessionJobs +=
               scope.launch {
-                created.errors.collect { e -> setError("Sessione: ${e.description}") }
+                created.errors.collect { e -> Log.w(TAG, "Sessione: ${e.description}") }
               }
           created.start()
         }
-        .onFailure { error, _ -> setError("Impossibile collegarsi agli occhiali: ${error.description}") }
+        .onFailure { error, _ ->
+          // Succede spesso all'avvio: gli occhiali risultano visibili ma non ancora pronti.
+          // Riproviamo da soli invece di mostrare un errore.
+          Log.w(TAG, "createSession: ${error.description}")
+          scheduleRetry()
+        }
+  }
+
+  private fun scheduleRetry() {
+    if (retryJob?.isActive == true) return
+    retryJob =
+        scope.launch {
+          var wait = 2_000L
+          repeat(8) {
+            delay(wait)
+            if (lastDevices == 0) return@launch
+            val s = session
+            if (s != null && s.state.value !in TERMINAL_SESSION) return@launch
+            session = null
+            ensureSession()
+            wait = (wait * 2).coerceAtMost(30_000L)
+          }
+        }
+  }
+
+  /** Aspetta che gli occhiali siano pronti (se ci sono) prima di arrendersi. */
+  private suspend fun awaitSession(): DeviceSession? {
+    withTimeoutOrNull(8_000) { while (lastDevices == 0) delay(200) } ?: return null
+    ensureSession()
+    val deadline = System.currentTimeMillis() + SESSION_TIMEOUT_MS
+    while (System.currentTimeMillis() < deadline) {
+      val s = session
+      if (s != null && s.state.value == DeviceSessionState.STARTED) return s
+      if (s == null || s.state.value in TERMINAL_SESSION) {
+        session = null
+        ensureSession()
+      }
+      delay(300)
+    }
+    return null
   }
 
   fun clearError() {
@@ -145,18 +219,16 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
           setError("Occhiali non ancora pronti: concedi il permesso Bluetooth all'app.")
           return null
         }
-        if (_state.value.cameraPermission != true) {
-          setError("Manca il permesso fotocamera degli occhiali: premi \"Autorizza fotocamera\".")
+        val s = awaitSession()
+        if (s == null) {
+          setError("$CONNECT_PREFIX: sono accesi, aperti e collegati al telefono?")
           return null
         }
-        ensureSession()
-        val s = session ?: return null
-        val ready =
-            withTimeoutOrNull(SESSION_TIMEOUT_MS) {
-              s.state.first { it == DeviceSessionState.STARTED }
-            }
-        if (ready == null) {
-          setError("Gli occhiali non rispondono. Sono aperti e collegati?")
+        if (_state.value.cameraPermission != true) refreshCameraPermission()
+        if (_state.value.cameraPermission == false) {
+          // Negato davvero: apri la richiesta di Meta AI una volta sola, poi riprova lui.
+          askCameraPermission?.invoke()
+          setError("Serve il permesso fotocamera: scegli \"Consenti sempre\" in Meta AI.")
           return null
         }
 
@@ -165,6 +237,10 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
                 .fold(
                     { it },
                     { error, _ ->
+                      if (error.description.contains("permission", ignoreCase = true)) {
+                        rememberCamera(false)
+                        askCameraPermission?.invoke()
+                      }
                       setError("Fotocamera: ${error.description}")
                       null
                     },
@@ -265,6 +341,8 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     private const val STREAM_TIMEOUT_MS = 10_000L
     private const val WARMUP_MS = 600L
     private const val MAX_EDGE = 1568
+    private const val KEY_CAM = "camera_granted"
+    private const val CONNECT_PREFIX = "Non riesco a collegarmi agli occhiali"
     private val TERMINAL_SESSION = setOf(DeviceSessionState.STOPPING, DeviceSessionState.STOPPED)
   }
 }

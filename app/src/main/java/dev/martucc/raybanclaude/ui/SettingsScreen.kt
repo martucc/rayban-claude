@@ -349,15 +349,15 @@ private fun VoicePanel(ui: Assistant.UiState) {
             subtitle =
                 when {
                   selected && ui.voiceDownload != null -> "Scarico… ${ui.voiceDownload}%"
-                  downloaded -> "Naturale · sul telefono"
-                  else -> "Naturale · da scaricare (${v.sizeMb} MB)"
+                  downloaded -> "${v.note} · pronta"
+                  else -> "${v.note} · da scaricare (${v.sizeMb} MB, in Wi-Fi)"
                 },
             selected = selected,
         ) {
           Assistant.setVoice(SecureStore.ENGINE_PIPER, v.id)
         }
       }
-      VoiceOption("Voce di Android", "Quella di sistema, la puoi scegliere sotto", ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
+      VoiceOption("Voce Google", "Pronuncia molto precisa; scegli il timbro sotto (le \"online\" sono le migliori)", ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
         Assistant.setVoice(SecureStore.ENGINE_ANDROID, ui.piperVoice)
       }
       if (ui.hasElevenKey) {

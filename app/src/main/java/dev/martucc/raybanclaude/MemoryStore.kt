@@ -244,7 +244,7 @@ class MemoryStore private constructor(context: Context) {
     writeDocument("", "spese.csv", "text/csv", csv, replace = true)
   }
 
-  private fun writeDocument(sub: String, name: String, mime: String, text: String, replace: Boolean = false) {
+  fun writeDocument(sub: String, name: String, mime: String, text: String, replace: Boolean = false) {
     runCatching {
           val rel = Environment.DIRECTORY_DOCUMENTS + "/Claude" + if (sub.isEmpty()) "" else "/$sub"
           val resolver = appContext.contentResolver

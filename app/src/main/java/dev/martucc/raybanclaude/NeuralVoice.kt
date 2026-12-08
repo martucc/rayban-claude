@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.util.Log
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.BufferedInputStream
@@ -30,7 +31,19 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  */
 class NeuralVoice(context: Context) {
 
-  data class VoiceModel(val id: String, val label: String, val sizeMb: Int)
+  /**
+   * Una voce scaricabile. [archive] e' il pacchetto sherpa-onnx (piu' voci possono condividerlo,
+   * come le due italiane di Kokoro); [sid] e' il parlante dentro il pacchetto.
+   */
+  data class VoiceModel(
+      val id: String,
+      val label: String,
+      val sizeMb: Int,
+      val archive: String = "vits-piper-$id",
+      val kokoro: Boolean = false,
+      val sid: Int = 0,
+      val note: String = "",
+  )
 
   private val ctx = context.applicationContext
   private val root = File(ctx.filesDir, "piper")
@@ -40,21 +53,27 @@ class NeuralVoice(context: Context) {
   @Volatile private var track: AudioTrack? = null
   @Volatile private var stopRequested = false
 
-  fun isDownloaded(id: String): Boolean = File(dir(id), "$id.onnx.ok").isFile
+  private fun model(id: String) = VOICES.firstOrNull { it.id == id } ?: VOICES.first()
 
-  private fun dir(id: String) = File(root, "vits-piper-$id")
+  private fun okMarker(v: VoiceModel) =
+      if (v.kokoro) File(dir(v), ".ok") else File(dir(v), "${v.id}.onnx.ok")
+
+  fun isDownloaded(id: String): Boolean = okMarker(model(id)).isFile
+
+  private fun dir(v: VoiceModel) = File(root, v.archive)
 
   /** Scarica ed estrae il modello. [onProgress] riceve 0-100. */
   suspend fun download(id: String, onProgress: (Int) -> Unit) =
       withContext(Dispatchers.IO) {
         if (isDownloaded(id)) return@withContext
+        val v = model(id)
         root.mkdirs()
-        val url = "$BASE/vits-piper-$id.tar.bz2"
+        val url = "$BASE/${v.archive}.tar.bz2"
         val req = Request.Builder().url(url).build()
         http.newCall(req).execute().use { resp ->
           if (!resp.isSuccessful) error("Download voce fallito: HTTP ${resp.code}")
           val body = resp.body ?: error("Download vuoto")
-          val total = body.contentLength().takeIf { it > 0 } ?: (VOICES.first { it.id == id }.sizeMb * 1_048_576L)
+          val total = body.contentLength().takeIf { it > 0 } ?: (v.sizeMb * 1_048_576L)
           var read = 0L
           var lastPct = -1
           val counting =
@@ -89,38 +108,54 @@ class NeuralVoice(context: Context) {
             }
           }
         }
-        if (!File(dir(id), "$id.onnx").isFile) error("Modello voce incompleto")
-        File(dir(id), "$id.onnx.ok").writeText("ok")
+        val main = if (v.kokoro) File(dir(v), "model.int8.onnx") else File(dir(v), "${v.id}.onnx")
+        if (!main.isFile) error("Modello voce incompleto")
+        okMarker(v).writeText("ok")
       }
 
   @Synchronized
   private fun engine(id: String): OfflineTts {
-    tts?.let { if (loadedId == id) return it }
+    val v = model(id)
+    tts?.let { if (loadedId == v.archive) return it }
     tts?.release()
-    val d = dir(id)
-    val config =
-        OfflineTtsConfig(
-            model =
-                OfflineTtsModelConfig(
-                    vits =
-                        OfflineTtsVitsModelConfig(
-                            model = File(d, "$id.onnx").absolutePath,
-                            tokens = File(d, "tokens.txt").absolutePath,
-                            dataDir = File(d, "espeak-ng-data").absolutePath,
-                            // Un filo piu' espressiva e scorrevole del default.
-                            noiseScale = 0.6f,
-                            noiseScaleW = 0.75f,
-                            lengthScale = 0.95f,
-                        ),
-                    numThreads = 4,
-                    debug = false,
-                    provider = "cpu",
-                ),
-            maxNumSentences = 1,
-        )
+    tts = null
+    val d = dir(v)
+    val modelConfig =
+        if (v.kokoro)
+            OfflineTtsModelConfig(
+                kokoro =
+                    OfflineTtsKokoroModelConfig(
+                        model = File(d, "model.int8.onnx").absolutePath,
+                        voices = File(d, "voices.bin").absolutePath,
+                        tokens = File(d, "tokens.txt").absolutePath,
+                        dataDir = File(d, "espeak-ng-data").absolutePath,
+                        // Senza lessico: pronuncia italiana da espeak-ng.
+                        lang = "it",
+                    ),
+                numThreads = 4,
+                debug = false,
+                provider = "cpu",
+            )
+        else
+            OfflineTtsModelConfig(
+                vits =
+                    OfflineTtsVitsModelConfig(
+                        model = File(d, "${v.id}.onnx").absolutePath,
+                        tokens = File(d, "tokens.txt").absolutePath,
+                        dataDir = File(d, "espeak-ng-data").absolutePath,
+                        // Valori piu' "puliti": meno parole mangiate o storpiate.
+                        noiseScale = 0.5f,
+                        noiseScaleW = 0.6f,
+                        lengthScale = 1.0f,
+                    ),
+                numThreads = 4,
+                debug = false,
+                provider = "cpu",
+            )
+    val config = OfflineTtsConfig(model = modelConfig, maxNumSentences = 1)
     return guarded { OfflineTts(config = config) }.also {
       tts = it
-      loadedId = id
+      loadedId = v.archive
     }
   }
 
@@ -135,6 +170,7 @@ class NeuralVoice(context: Context) {
   suspend fun speak(id: String, text: String, attributes: AudioAttributes) =
       withContext(Dispatchers.Default) {
         val engine = engine(id)
+        val sid = model(id).sid
         val rate = engine.sampleRate()
         val minBuf =
             AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
@@ -164,7 +200,7 @@ class NeuralVoice(context: Context) {
               try {
                 for (sentence in sentences) {
                   if (stopRequested) break
-                  val audio = guarded { engine.generate(text = sentence, sid = 0, speed = 1.0f) }
+                  val audio = guarded { engine.generate(text = sentence, sid = sid, speed = 1.0f) }
                   if (audio.samples.isNotEmpty()) queue.send(audio.samples)
                 }
               } finally {
@@ -228,9 +264,12 @@ class NeuralVoice(context: Context) {
     private const val BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
     val VOICES =
         listOf(
-            VoiceModel("it_IT-paola-medium", "Paola", 65),
-            VoiceModel("it_IT-riccardo-x_low", "Riccardo (leggera)", 26),
+            VoiceModel("kokoro-sara", "Sara", 126, KOKORO, kokoro = true, sid = 35, note = "Kokoro, piu' naturale"),
+            VoiceModel("kokoro-nicola", "Nicola", 126, KOKORO, kokoro = true, sid = 36, note = "Kokoro, voce maschile"),
+            VoiceModel("it_IT-paola-medium", "Paola", 65, note = "Piper, piu' leggera"),
+            VoiceModel("it_IT-riccardo-x_low", "Riccardo", 26, note = "Piper, base"),
         )
+    private const val KOKORO = "kokoro-int8-multi-lang-v1_0"
     const val DEFAULT = "it_IT-paola-medium"
 
     init {
