@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
       return
     }
     Assistant.init(this)
+    glasses.askCameraPermission = {
+      runOnUiThread { runCatching { glassesCameraPermission.launch(Permission.CAMERA) } }
+    }
     setContent {
       MainScreen(
           onRegister = { glasses.register(this) },
@@ -77,6 +80,11 @@ class MainActivity : ComponentActivity() {
         )
     )
     if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
+  }
+
+  override fun onDestroy() {
+    if (!safeMode) Assistant.glasses.askCameraPermission = null
+    super.onDestroy()
   }
 
   override fun onStop() {

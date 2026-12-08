@@ -45,6 +45,7 @@ class Toolbox(
     private val location: LocationHelper,
     private val memory: MemoryStore,
     private val reminders: Reminders,
+    private val profile: dev.martucc.raybanclaude.Profile,
 ) {
   private val ctx = context.applicationContext
   private val device = DeviceControls(ctx)
@@ -75,6 +76,7 @@ class Toolbox(
           wifi,
           remember,
           searchMemories,
+          profileTool,
           expense,
           expensesSummary,
           translator,
@@ -561,6 +563,43 @@ class Toolbox(
             )
         )
         ok("Salvato" + (if (photo != null) " con foto" else "") + (if (here != null) " e posizione" else "") + ".")
+      }
+
+  private val profileTool =
+      AgentTool(
+          "profilo",
+          "La memoria a lungo termine su Martucc (chi e', persone, gusti, abitudini, preferenze). " +
+              "azione=aggiungi salva un fatto stabile su di lui; azione=dimentica toglie i fatti che " +
+              "contengono il testo indicato; azione=cerca restituisce quello che sai su un argomento.",
+          listOf(
+              str("azione", "aggiungi, dimentica o cerca", required = true, enum = listOf("aggiungi", "dimentica", "cerca")),
+              str("testo", "Il fatto in terza persona (es. 'E' allergico alle noci'), o le parole da cercare/togliere", required = true),
+              str(
+                  "categoria",
+                  "Categoria del fatto",
+                  enum = dev.martucc.raybanclaude.Profile.CATEGORIES.map { it.id },
+              ),
+          ),
+      ) { a ->
+        val text = a.str("testo") ?: return@AgentTool fail("Manca il testo.")
+        val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
+        fun matches(f: dev.martucc.raybanclaude.Profile.Fact) = words.isNotEmpty() && words.all { f.text.lowercase().contains(it) }
+        when (a.str("azione")) {
+          "dimentica" -> {
+            val hits = profile.snapshot().facts.filter(::matches)
+            hits.forEach { profile.deleteFact(it.id) }
+            ok(if (hits.isEmpty()) "Non avevo niente del genere." else "Dimenticato: " + hits.joinToString("; ") { it.text })
+          }
+          "cerca" -> {
+            val hits =
+                profile.snapshot().facts.filter { f -> words.any { f.text.lowercase().contains(it) || f.category.contains(it) } }
+            ok(if (hits.isEmpty()) "Niente su questo." else hits.take(30).joinToString("\n") { "- ${it.text}" })
+          }
+          else -> {
+            val f = profile.addFact(a.str("categoria") ?: "altro", text, "detto da lui")
+            ok(if (f == null) "Lo sapevo gia'." else "Me lo ricordo.")
+          }
+        }
       }
 
   private val searchMemories =
