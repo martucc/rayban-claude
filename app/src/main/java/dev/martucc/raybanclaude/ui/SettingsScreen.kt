@@ -109,6 +109,13 @@ fun SettingsScreen(
           Assistant::setWakeEnabled,
       )
       Divider()
+      ToggleRow(
+          "Ascolto tramite Meta (sperimentale)",
+          "Sento \"Hey Claude\" col riconoscimento degli occhiali, senza modalità chiamata: musica e video restano in alta qualità. Se non va torno al Bluetooth da solo.",
+          ui.metaSpeech,
+          Assistant::setMetaSpeech,
+      )
+      Divider()
       Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.musicWake) {
@@ -151,6 +158,8 @@ fun SettingsScreen(
     // ---------------------------------------------------------------- Voce
     SectionLabel("Voce")
     VoicePanel(ui)
+    Spacer(Modifier.height(12.dp))
+    CartesiaPanel(ui)
 
     // ---------------------------------------------------------------- Suono
     SectionLabel("Suoni")
@@ -364,6 +373,17 @@ private fun VoicePanel(ui: Assistant.UiState) {
       VoiceOption("Voce Google", "Pronuncia molto precisa; scegli il timbro sotto (le \"online\" sono le migliori)", ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
         Assistant.setVoice(SecureStore.ENGINE_ANDROID, ui.piperVoice)
       }
+      VoiceOption(
+          "Cartesia",
+          when {
+            !ui.hasCartesiaKey -> "Voci online di alta qualità: metti la chiave qui sotto"
+            ui.cartesiaVoiceName == null -> "Scegli una voce qui sotto"
+            else -> "Online · ${ui.cartesiaVoiceName}"
+          },
+          ui.voiceEngine == SecureStore.ENGINE_CARTESIA,
+      ) {
+        if (ui.hasCartesiaKey && ui.cartesiaVoiceName != null) Assistant.setVoice(SecureStore.ENGINE_CARTESIA, ui.piperVoice)
+      }
       if (ui.hasElevenKey) {
         VoiceOption("ElevenLabs", "Con la tua chiave (a pagamento oltre la prova)", ui.voiceEngine == SecureStore.ENGINE_ELEVEN) {
           Assistant.setVoice(SecureStore.ENGINE_ELEVEN, ui.piperVoice)
@@ -396,6 +416,71 @@ private fun VoicePanel(ui: Assistant.UiState) {
       if (ui.hasElevenKey) {
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = { apply(ui, clearEleven = true) }) { Text("Rimuovi ElevenLabs") }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CartesiaPanel(ui: Assistant.UiState) {
+  var key by remember { mutableStateOf("") }
+  var voices by remember { mutableStateOf<List<Triple<String, String, String>>?>(null) }
+  var msg by remember { mutableStateOf<String?>(null) }
+  var loading by remember { mutableStateOf(false) }
+  Panel {
+    Text("Cartesia", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "Voci molto naturali via internet. Chiave su play.cartesia.ai → API Keys (il piano gratuito ha un po' di caratteri al mese).",
+        style = MaterialTheme.typography.bodySmall,
+        color = Palette.TextDim,
+    )
+    Spacer(Modifier.height(10.dp))
+    if (!ui.hasCartesiaKey) {
+      OutlinedTextField(
+          key,
+          { key = it },
+          Modifier.fillMaxWidth(),
+          singleLine = true,
+          placeholder = { Text("sk_car_…") },
+          visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+      )
+      Spacer(Modifier.height(8.dp))
+      Button(enabled = key.trim().length > 10, onClick = {
+        Assistant.setCartesiaKey(key)
+        key = ""
+      }) { Text("Salva chiave") }
+    } else {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Button(enabled = !loading, onClick = {
+          loading = true
+          msg = null
+          Assistant.loadCartesiaVoices { list, err ->
+            loading = false
+            voices = list
+            msg = err
+          }
+        }) { Text(if (loading) "Carico…" else if (voices == null) "Mostra le voci italiane" else "Ricarica") }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = {
+          Assistant.setCartesiaKey(null)
+          voices = null
+        }) { Text("Rimuovi chiave") }
+      }
+    }
+    msg?.let {
+      Spacer(Modifier.height(8.dp))
+      Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Warn)
+    }
+    voices?.let { list ->
+      Spacer(Modifier.height(10.dp))
+      Text("Tocca una voce per sceglierla e sentirla", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      Spacer(Modifier.height(6.dp))
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        list.forEach { (id, name, desc) ->
+          VoiceOption(name, desc.take(90), ui.voiceEngine == SecureStore.ENGINE_CARTESIA && ui.cartesiaVoiceName == name) {
+            Assistant.setCartesiaVoice(id, name)
+          }
+        }
       }
     }
   }
