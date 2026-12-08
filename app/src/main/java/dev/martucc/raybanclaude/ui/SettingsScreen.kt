@@ -115,8 +115,9 @@ fun SettingsScreen(
           ui.metaSpeech,
           Assistant::setMetaSpeech,
       )
+      if (!ui.metaSpeech || ui.musicWake == SecureStore.MUSIC_WAKE_GLASSES) {
       Divider()
-      Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
+      Text(if (ui.metaSpeech) "Se l'ascolto Meta non funziona, con la musica" else "Con la musica accesa", style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.musicWake) {
             SecureStore.MUSIC_WAKE_PHONE ->
@@ -132,12 +133,13 @@ fun SettingsScreen(
       Segmented(
           listOf(
               SecureStore.MUSIC_WAKE_PHONE to "Telefono",
-              SecureStore.MUSIC_WAKE_GLASSES to "Occhiali",
+              SecureStore.MUSIC_WAKE_GLASSES to "Occhiali (compressa)",
               SecureStore.MUSIC_WAKE_OFF to "Spento",
           ),
           ui.musicWake,
           Assistant::setMusicWake,
       )
+      }
       Divider()
       ToggleRow(
           "Leggimi i messaggi in arrivo",
