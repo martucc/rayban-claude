@@ -153,88 +153,71 @@ def write(name, x, preview_dir=None):
 
 
 # ---------------------------------------------------------------------- Aura (predefinito)
-# Un respiro d'aria che si apre in un accordo luminoso (Mi maggiore con nona), note che
-# entrano a cascata verso l'alto, coda lunga e avvolgente.
+# Breve e calmo: due note morbide che salgono, un filo d'aria, coda corta.
 
 
 def aura_listen():
-    hall = impulse_response(2.2, 0.5, 5500, 1400)
-    dry = np.zeros(int(1.6 * SR))
-    place(dry, air(0.45, 0.15, 500, 6000, 0.18), 0.0)
-    for k, (n, at, g) in enumerate([(64, 0.05, 0.55), (71, 0.09, 0.42), (76, 0.13, 0.38), (80, 0.17, 0.30), (83, 0.21, 0.22)]):
-        place(dry, voice(midi(n), 1.3, 0.035, 0.42 - k * 0.03, bright=0.18, glide=0.02) * g, at)
-    place(dry, bell(midi(88), 1.0, 0.35, index=1.2) * 0.12, 0.22)
-    return finish(dry, 0.45, hall, 2.2)
+    hall = impulse_response(0.9, 0.18, 4500, 1500)
+    dry = np.zeros(int(0.6 * SR))
+    place(dry, air(0.22, 0.08, 600, 4000, 0.05), 0.0)
+    place(dry, voice(midi(76), 0.5, 0.02, 0.16, bright=0.08) * 0.5, 0.0)
+    place(dry, voice(midi(83), 0.5, 0.02, 0.18, bright=0.06) * 0.42, 0.07)
+    return finish(dry, 0.25, hall, 0.75, fade=0.15, level_db=-5.0)
 
 
 def aura_done():
-    hall = impulse_response(1.6, 0.42, 7000, 1500)
-    dry = np.zeros(int(1.0 * SR))
-    # "ricevuto": due note che scendono e si posano, piu' corte e piu' piano
-    place(dry, voice(midi(83), 0.8, 0.012, 0.16, bright=0.2) * 0.45, 0.0)
-    place(dry, voice(midi(76), 0.9, 0.015, 0.30, bright=0.15) * 0.5, 0.075)
-    place(dry, voice(midi(64), 0.9, 0.03, 0.35, bright=0.05) * 0.25, 0.075)
-    return finish(dry, 0.45, hall, 1.5, level_db=-6.0)
+    hall = impulse_response(0.7, 0.15, 4000, 1300)
+    dry = np.zeros(int(0.45 * SR))
+    # "ricevuto": una nota sola che si posa, piu' bassa e piu' piano
+    place(dry, voice(midi(79), 0.4, 0.012, 0.11, bright=0.05) * 0.5, 0.0)
+    return finish(dry, 0.2, hall, 0.5, fade=0.12, level_db=-9.0)
 
 
 def aura_think():
-    # 3.2 s in loop: un pad leggerissimo che "respira", con scintille sparse.
+    # 3.2 s in loop: un pad leggerissimo che "respira", senza scintille.
     L = 3.2
     t = t_axis(L)
-    breath = 0.55 + 0.45 * np.sin(2 * np.pi * t / L - np.pi / 2) ** 2  # periodo intero = loop pulito
+    breath = 0.6 + 0.4 * np.sin(2 * np.pi * t / L - np.pi / 2) ** 2
     x = np.zeros(len(t))
-    for n, g in [(64, 0.5), (71, 0.35), (76, 0.25)]:
-        f = midi(n)
-        # frequenze arrotondate a multipli di 1/L: il loop non fa "click"
-        f = round(f * L) / L
+    for n, g in [(64, 0.5), (71, 0.3)]:
+        f = round(midi(n) * L) / L
         x += g * (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * (f + 1 / L) * t + 1.0))
     x *= breath
-    # scintille: campanelle morbidissime, ripetute in modo circolare
-    sparks = np.zeros(len(t))
-    for at, n in [(0.4, 88), (1.55, 83), (2.5, 91)]:
-        b = bell(midi(n), 1.2, 0.25, index=0.6) * 0.18
-        i = int(at * SR)
-        for k in range(len(b)):
-            sparks[(i + k) % len(t)] += b[k]
-    x = x + sparks
-    # riverbero circolare (avvolto sul loop) per una coda continua
-    ir = impulse_response(1.5, 0.5, 6000, 1500)
+    ir = impulse_response(1.2, 0.35, 3000, 1000)
     wet = convolve(np.tile(x, 2), ir)[len(t) : 2 * len(t)]
-    return loop_finish(x * 0.6 + wet * 0.8, level_db=-14.0)
+    return loop_finish(x * 0.6 + wet * 0.6, level_db=-20.0)
 
 
 # ---------------------------------------------------------------------- Velluto (piu' caldo)
 
 
 def velluto_listen():
-    hall = impulse_response(2.4, 0.55, 4500, 1000)
-    dry = np.zeros(int(1.6 * SR))
-    place(dry, air(0.5, 0.2, 300, 3500, 0.14), 0.0)
-    for n, at, g in [(57, 0.04, 0.6), (64, 0.1, 0.45), (69, 0.16, 0.38), (73, 0.22, 0.3)]:
-        place(dry, voice(midi(n), 1.4, 0.05, 0.5, bright=0.1, detune=0.005, glide=0.015) * g, at)
-    return finish(dry, 0.5, hall, 2.3)
+    hall = impulse_response(0.9, 0.2, 3500, 1000)
+    dry = np.zeros(int(0.6 * SR))
+    place(dry, voice(midi(69), 0.5, 0.03, 0.17, bright=0.04, detune=0.004) * 0.55, 0.0)
+    place(dry, voice(midi(76), 0.5, 0.03, 0.2, bright=0.03, detune=0.004) * 0.42, 0.08)
+    return finish(dry, 0.25, hall, 0.75, fade=0.15, level_db=-5.0)
 
 
 def velluto_done():
-    hall = impulse_response(1.6, 0.45, 5000, 1100)
-    dry = np.zeros(int(1.0 * SR))
-    place(dry, voice(midi(73), 0.8, 0.015, 0.2, bright=0.1) * 0.45, 0.0)
-    place(dry, voice(midi(69), 0.9, 0.02, 0.35, bright=0.08) * 0.5, 0.08)
-    return finish(dry, 0.5, hall, 1.5, level_db=-6.0)
+    hall = impulse_response(0.7, 0.16, 3000, 900)
+    dry = np.zeros(int(0.45 * SR))
+    place(dry, voice(midi(72), 0.4, 0.015, 0.12, bright=0.03) * 0.5, 0.0)
+    return finish(dry, 0.2, hall, 0.5, fade=0.12, level_db=-9.0)
 
 
 def velluto_think():
     L = 3.2
     t = t_axis(L)
-    breath = 0.5 + 0.5 * np.sin(2 * np.pi * t / L - np.pi / 2) ** 2
+    breath = 0.6 + 0.4 * np.sin(2 * np.pi * t / L - np.pi / 2) ** 2
     x = np.zeros(len(t))
-    for n, g in [(57, 0.5), (64, 0.35), (69, 0.22)]:
+    for n, g in [(57, 0.5), (64, 0.3)]:
         f = round(midi(n) * L) / L
         x += g * (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * (f + 1 / L) * t + 0.7))
     x *= breath
-    ir = impulse_response(1.5, 0.5, 4000, 1000)
+    ir = impulse_response(1.2, 0.35, 2500, 800)
     wet = convolve(np.tile(x, 2), ir)[len(t) : 2 * len(t)]
-    return loop_finish(x * 0.6 + wet * 0.8, level_db=-14.0)
+    return loop_finish(x * 0.6 + wet * 0.6, level_db=-20.0)
 
 
 if __name__ == "__main__":
