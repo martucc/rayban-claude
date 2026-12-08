@@ -77,9 +77,14 @@ class SecureStore(context: Context) {
     set(value) = prefs.edit().putString(KEY_PIPER, value).apply()
 
   /** "Hey Claude" con la musica: "telefono" (mic del telefono), "occhiali" (musica in qualita' chiamata), "off". */
+  /**
+   * Da dove ascolta "Hey Claude": telefono (l'audio degli occhiali resta sempre in alta
+   * qualita') oppure occhiali (sentono meglio, ma tengono aperto il canale "chiamata").
+   * Il vecchio "musica" non c'e' piu': nuova chiave, cosi' tutti ripartono dal telefono.
+   */
   var musicWake: String
-    get() = prefs.getString(KEY_MUSIC_WAKE, MUSIC_WAKE_PHONE) ?: MUSIC_WAKE_PHONE
-    set(value) = prefs.edit().putString(KEY_MUSIC_WAKE, value).apply()
+    get() = prefs.getString(KEY_WAKE_MIC, MUSIC_WAKE_PHONE) ?: MUSIC_WAKE_PHONE
+    set(value) = prefs.edit().putString(KEY_WAKE_MIC, value).apply()
 
   /** Stile del suono di attivazione (vedi Chime.STYLES). */
   var chimeStyle: String
@@ -143,7 +148,7 @@ class SecureStore(context: Context) {
     private const val KEY_WAKE = "wake_word"
     private const val KEY_READ_MSG = "read_messages"
     private const val KEY_ENGINE = "voice_engine"
-    private const val KEY_MUSIC_WAKE = "music_wake"
+    private const val KEY_WAKE_MIC = "wake_mic"
     private const val KEY_CHIME = "chime_style"
     const val MUSIC_WAKE_PHONE = "telefono"
     const val MUSIC_WAKE_GLASSES = "occhiali"

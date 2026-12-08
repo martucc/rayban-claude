@@ -82,7 +82,7 @@ private val TOPICS =
                 "Quando ho capito senti un secondo suono, e mentre penso un sottofondo leggerissimo.",
                 "Per chiudere di' \"stop\", \"annulla\", \"grazie\" o \"a posto\", oppure stai zitto: non riapro il microfono. Se capisco da solo che abbiamo finito, chiudo io.",
                 "Puoi anche toccare la sfera nella schermata Parla, o scrivere.",
-                "Con la musica accesa ti sento dal microfono del telefono (gli occhiali la rovinerebbero): parla un filo più forte. Mentre parliamo la musica va in pausa e poi riparte da sola. Si cambia in Impostazioni.",
+                "\"Hey Claude\" lo sento dal microfono del telefono, così l'audio degli occhiali resta sempre in alta qualità: parla un filo più forte se il telefono è in tasca. Durante la conversazione passo al microfono degli occhiali e la musica va in pausa, poi riparte da sola. Si cambia in Impostazioni.",
             ),
         ),
         Topic(

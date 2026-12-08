@@ -109,14 +109,13 @@ fun SettingsScreen(
           Assistant::setWakeEnabled,
       )
       Divider()
-      Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
+      Text("Dove ti ascolto per \"Hey Claude\"", style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.musicWake) {
-            SecureStore.MUSIC_WAKE_PHONE ->
-                "Ti sento dal microfono del telefono, la musica resta perfetta. Meglio se il telefono non è in fondo alla tasca."
             SecureStore.MUSIC_WAKE_GLASSES ->
-                "Ti sento dagli occhiali, ma la musica passa in qualità telefonata finché suona."
-            else -> "Niente \"Hey Claude\" con la musica: mettila in pausa toccando gli occhiali."
+                "Microfono degli occhiali sempre aperto: mi senti meglio, ma finché aspetto l'audio degli occhiali è in qualità telefonata (con la musica passo al telefono)."
+            else ->
+                "Microfono del telefono: musica, video e notifiche sugli occhiali restano in alta qualità. Il microfono degli occhiali lo apro solo mentre parliamo."
           },
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
@@ -126,7 +125,6 @@ fun SettingsScreen(
           listOf(
               SecureStore.MUSIC_WAKE_PHONE to "Telefono",
               SecureStore.MUSIC_WAKE_GLASSES to "Occhiali",
-              SecureStore.MUSIC_WAKE_OFF to "Spento",
           ),
           ui.musicWake,
           Assistant::setMusicWake,

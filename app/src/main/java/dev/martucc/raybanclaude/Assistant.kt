@@ -392,26 +392,22 @@ object Assistant {
         val music = device.musicActive
         val event =
             when {
-              !music -> {
+              store.musicWake == SecureStore.MUSIC_WAKE_GLASSES && !music -> {
+                // Microfono degli occhiali sempre aperto: sente meglio, ma tutto l'audio degli
+                // occhiali passa in qualita' "telefonata" finche' non parte la musica.
                 router.routeToGlasses()
                 setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
                 waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { device.musicActive }
               }
-              store.musicWake == SecureStore.MUSIC_WAKE_PHONE -> {
-                // Il canale "chiamata" verso gli occhiali rovinerebbe la musica: ascolto dal telefono.
-                router.release()
-                setPhase(Phase.WAITING_WAKE, "Musica in corso: ti ascolto dal microfono del telefono")
-                waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true) { !device.musicActive }
-              }
-              store.musicWake == SecureStore.MUSIC_WAKE_GLASSES -> {
-                router.routeToGlasses()
-                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (musica in qualita' ridotta)")
-                waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { false }
-              }
               else -> {
+                // Predefinito: ascolto dal microfono del telefono e il canale "chiamata" verso gli
+                // occhiali si apre solo durante una conversazione vera. Musica, video e notifiche
+                // restano in alta qualita'.
                 router.release()
-                setPhase(Phase.WAITING_WAKE, "Musica in corso: mettila in pausa e di' \"Hey Claude\"")
-                waitFor(null, phoneMic = false, listen = false) { !device.musicActive }
+                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
+                val exitWhen: () -> Boolean =
+                    if (store.musicWake == SecureStore.MUSIC_WAKE_GLASSES) ({ !device.musicActive }) else ({ false })
+                waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true, exitWhen = exitWhen)
               }
             }
         when (event) {
