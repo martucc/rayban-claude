@@ -34,6 +34,7 @@ occhiali ◀──BT HFP── sintesi vocale Android
 - **Ascolto tramite Meta** (sperimentale): "Hey Claude" con il riconoscimento vocale degli occhiali (mwdat-speech), senza aprire il canale Bluetooth "chiamata"; se non risponde l'app torna da sola al microfono Bluetooth.
 - **Ti conosco**: scheda Memoria con tutto quello che Claude sa di te (per categoria, modificabile), diario delle conversazioni e identita' di Claude che si evolve nel tempo. Import da un'altra AI tramite prompt da copiare. Impara da solo a fine conversazione (Haiku) e ripensa la propria identita' ogni qualche giorno.
 - **Parcheggio**: "ho parcheggiato qui", "dove ho parcheggiato?". Martucc Drive 2 lo salva da solo quando spegni la Mazda.
+- **Salute**: "quanti passi ho fatto?", "come ho dormito?", "battito a riposo questa settimana", "peso e allenamenti del mese". Legge (solo lettura) da Health Connect: Impostazioni → Salute → "Collega Health Connect".
 - **Messaggi**: con "Hey Claude" attivo e l'accesso alle notifiche, i messaggi in arrivo vengono letti negli occhiali e puoi rispondere a voce.
 - **Giornata**: "buongiorno" (meteo, agenda, promemoria, notizie), "riepilogo spese del mese".
 - **Traduttore**: "traduci quello che dice, parla spagnolo". Di' "stop" per uscire.

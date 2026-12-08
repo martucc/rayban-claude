@@ -82,6 +82,7 @@ class Toolbox(
           translator,
           weather,
           news,
+          health,
       )
 
   // ---------------------------------------------------------------- Meteo e notizie
@@ -537,6 +538,36 @@ class Toolbox(
       ) {
         val r = launcher.launch(Intent(Settings.Panel.ACTION_WIFI), "Pannello Wi-Fi")
         ok(launcher.describe(r, "Pannello Wi-Fi") + " Android non permette di cambiarlo senza toccare lo schermo.")
+      }
+
+  // ---------------------------------------------------------------- Salute
+
+  private val healthData by lazy { dev.martucc.raybanclaude.Health(ctx) }
+
+  private val health =
+      AgentTool(
+          "salute",
+          "Legge i dati di salute di Martucc da Health Connect (Samsung Health, orologio, bilancia, app " +
+              "di allenamento): passi, distanza, calorie, battito e battito a riposo, HRV, sonno con fasi, " +
+              "allenamenti, peso e grasso, pressione, ossigeno, respirazione, temperatura, glicemia, VO2 max, " +
+              "acqua, alimentazione. Usalo per qualsiasi domanda su salute, forma, sonno o attivita'. " +
+              "Per confronti chiedi un periodo piu' lungo (es. giorni=14) e confronta tu.",
+          listOf(
+              str("dati", "Tipi separati da virgola, oppure riepilogo per tutto. Valori: " + dev.martucc.raybanclaude.Health.TYPES.joinToString(", ")),
+              int("giorni", "Quanti giorni fino a oggi compreso (1 = solo oggi). Predefinito 1"),
+              str("dal", "Data di inizio AAAA-MM-GG, al posto di giorni"),
+              str("al", "Data di fine AAAA-MM-GG (predefinito oggi)"),
+          ),
+          status = "Guardo i dati di salute…",
+      ) { a ->
+        val types =
+            (a.str("dati") ?: "riepilogo").lowercase().split(',', ' ', ';').map { it.trim().replace("à", "a") }.filter { it.isNotEmpty() }.toSet()
+        val today = java.time.LocalDate.now()
+        val to = a.str("al")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: today
+        val from =
+            a.str("dal")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                ?: to.minusDays(((a.int("giorni") ?: 1).coerceIn(1, 365) - 1).toLong())
+        runCatching { ok(healthData.report(types, if (from.isAfter(to)) to else from, to)) }.getOrElse { fail("Errore leggendo Health Connect: ${it.message}") }
       }
 
   // ---------------------------------------------------------------- Memoria

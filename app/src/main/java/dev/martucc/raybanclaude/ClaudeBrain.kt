@@ -277,6 +277,10 @@ class ClaudeBrain(private val store: SecureStore) {
         "mia sorella si chiama...", "d'ora in poi chiamami...") salvalo subito con "profilo".
         Se ti dice che un ricordo e' sbagliato o di dimenticarlo, usa "profilo" per toglierlo.
         I ricordi automatici si aggiornano anche da soli a fine conversazione.
+      - Salute: per passi, sonno, battito, peso, allenamenti, pressione e simili usa sempre
+        "salute" (dati veri da Health Connect), mai inventare numeri. Rispondi a voce con i
+        numeri arrotondati e una lettura sensata (com'e' andata rispetto ai giorni prima, un
+        consiglio pratico se serve). Non fare diagnosi: per valori strani suggerisci il medico.
 
       Ora e data: $now.
       Posizione del telefono: $place.
