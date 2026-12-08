@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
@@ -92,6 +95,24 @@ class ScreensSnapshotTest {
         ),
         pad,
     )
+  }
+
+  @Test
+  fun icon() = shot {
+    androidx.compose.foundation.layout.Box(
+        Modifier.padding(40.dp).size(216.dp).clip(androidx.compose.foundation.shape.CircleShape)
+    ) {
+      androidx.compose.foundation.Image(
+          androidx.compose.ui.res.painterResource(dev.martucc.raybanclaude.R.drawable.ic_launcher_background),
+          null,
+          Modifier.fillMaxSize(),
+      )
+      androidx.compose.foundation.Image(
+          androidx.compose.ui.res.painterResource(dev.martucc.raybanclaude.R.drawable.ic_launcher_foreground),
+          null,
+          Modifier.fillMaxSize(),
+      )
+    }
   }
 
   @Test

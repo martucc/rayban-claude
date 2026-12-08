@@ -65,6 +65,9 @@ object Assistant {
       val readMessages: Boolean = true,
       val musicWake: String = SecureStore.MUSIC_WAKE_PHONE,
       val chimeStyle: String = Chime.DEFAULT,
+      val metaSpeech: Boolean = false,
+      val hasCartesiaKey: Boolean = false,
+      val cartesiaVoiceName: String? = null,
       val modelDownload: Int? = null,
       val voiceEngine: String = SecureStore.ENGINE_PIPER,
       val piperVoice: String = NeuralVoice.DEFAULT,
@@ -164,6 +167,8 @@ object Assistant {
   private sealed interface WakeEvent {
     data object Wake : WakeEvent
     data object Music : WakeEvent
+    /** L'ascolto tramite Meta non e' disponibile (sdk, occhiali o permessi): si torna al Bluetooth. */
+    data object MetaUnavailable : WakeEvent
     data class Announce(val text: String, val context: String?) : WakeEvent
   }
 
@@ -174,6 +179,8 @@ object Assistant {
 
   private var sessionJob: Job? = null
   private var wakeJob: Job? = null
+  /** Dopo un errore dell'ascolto tramite Meta, si riprova solo dopo questo istante. */
+  @Volatile private var metaPausedUntil = 0L
   private val manualTrigger = Channel<Unit>(Channel.CONFLATED)
   private var initialized = false
 
@@ -226,6 +233,9 @@ object Assistant {
             readMessages = store.readMessages,
             musicWake = store.musicWake,
             chimeStyle = store.chimeStyle,
+            metaSpeech = store.metaSpeech,
+            hasCartesiaKey = store.cartesiaKey != null,
+            cartesiaVoiceName = store.cartesiaVoiceName,
             voiceEngine = store.voiceEngine,
             piperVoice = store.piperVoice,
             piperReady = speaker.neural.isDownloaded(store.piperVoice),
@@ -295,6 +305,50 @@ object Assistant {
     Chime.style = id
     refreshSettings()
     Chime.preview(id)
+  }
+
+  // ---------------------------------------------------------------- Cartesia
+
+  fun setCartesiaKey(key: String?) {
+    store.cartesiaKey = key?.trim()?.ifEmpty { null }
+    if (store.cartesiaKey == null && store.voiceEngine == SecureStore.ENGINE_CARTESIA) {
+      store.voiceEngine = SecureStore.ENGINE_PIPER
+    }
+    refreshSettings()
+  }
+
+  /** Scarica l'elenco delle voci italiane; [done] riceve la lista o un messaggio d'errore. */
+  fun loadCartesiaVoices(done: (List<Triple<String, String, String>>?, String?) -> Unit) {
+    val key = store.cartesiaKey ?: return done(null, "Prima inserisci la chiave API di Cartesia.")
+    scope.launch {
+      try {
+        val list = speaker.cartesiaVoices(key)
+        done(list, if (list.isEmpty()) "Nessuna voce italiana trovata." else null)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        done(null, if (e.message?.contains("401") == true) "Chiave non valida: ricontrollala." else "Errore: ${e.message}")
+      }
+    }
+  }
+
+  fun setCartesiaVoice(id: String, name: String) {
+    store.cartesiaVoiceId = id
+    store.cartesiaVoiceName = name
+    store.voiceEngine = SecureStore.ENGINE_CARTESIA
+    refreshSettings()
+    previewVoice()
+  }
+
+  fun setMetaSpeech(on: Boolean) {
+    store.metaSpeech = on
+    metaPausedUntil = 0L
+    refreshSettings()
+    if (wakeJob?.isActive == true && sessionJob?.isActive != true) {
+      // Riparte il ciclo per cambiare subito modo di ascolto.
+      wakeJob?.cancel()
+      wakeJob = scope.launch { wakeLoop() }
+    }
   }
 
   fun setMusicWake(mode: String) {
@@ -390,8 +444,16 @@ object Assistant {
       }
       while (true) {
         val music = device.musicActive
+        val useMeta = store.metaSpeech && System.currentTimeMillis() > metaPausedUntil
         val event =
             when {
+              useMeta -> {
+                // Ascolto con il riconoscimento vocale degli occhiali (SDK Meta): niente canale
+                // "chiamata", l'audio degli occhiali resta sempre in alta qualita'.
+                router.release()
+                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (ascolto tramite Meta)")
+                waitFor(null, phoneMic = false, viaMeta = true) { false }
+              }
               !music -> {
                 router.routeToGlasses()
                 setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
@@ -417,6 +479,13 @@ object Assistant {
         when (event) {
           null,
           WakeEvent.Music -> continue
+          WakeEvent.MetaUnavailable -> {
+            metaPausedUntil = System.currentTimeMillis() + 2 * 60_000L
+            _ui.update {
+              it.copy(error = "L'ascolto tramite Meta non risponde: per ora uso il microfono Bluetooth degli occhiali e riprovo tra poco.")
+            }
+            continue
+          }
           WakeEvent.Wake -> withMusicPaused { runSession { conversation() } }
           is WakeEvent.Announce -> withMusicPaused { runSession { announceAndListen(event) } }
         }
@@ -448,11 +517,18 @@ object Assistant {
       input: android.media.AudioDeviceInfo?,
       phoneMic: Boolean,
       listen: Boolean = true,
+      viaMeta: Boolean = false,
       exitWhen: () -> Boolean,
   ): WakeEvent? = coroutineScope {
     val heard = async {
       if (!listen) kotlinx.coroutines.awaitCancellation()
-      if (wake.awaitWakeWord(input, phoneMic)) WakeEvent.Wake else null
+      if (viaMeta) {
+        when (glasses.awaitWakeViaSpeech(::isWakePhrase)) {
+          true -> WakeEvent.Wake
+          false -> null
+          null -> WakeEvent.MetaUnavailable
+        }
+      } else if (wake.awaitWakeWord(input, phoneMic)) WakeEvent.Wake else null
     }
     val pressed = async {
       manualTrigger.receive()
@@ -460,10 +536,13 @@ object Assistant {
     }
     val announce = async { announcements.receive() }
     val change = async {
-      // Un attimo di tolleranza: tra un brano e l'altro la musica "si ferma" per poco.
+      // Controllo rapido: appena parte un video o la musica il canale "chiamata" va chiuso
+      // subito (altrimenti l'audio degli occhiali si sente compresso). Per tornare indietro
+      // invece serve qualche secondo di silenzio: tra un brano e l'altro c'e' una pausa.
+      val needed = if (!phoneMic && listen && input != null) 1 else 12
       var hits = 0
-      while (hits < 2) {
-        delay(1_000)
+      while (hits < needed) {
+        delay(250)
         hits = if (exitWhen()) hits + 1 else 0
       }
       WakeEvent.Music
@@ -743,6 +822,11 @@ object Assistant {
     speaker.speak(text, overCall = false)
   }
 
+
+  /** "Hey Claude" come lo trascrive il riconoscimento di Meta (spesso in inglese). */
+  private val WAKE_REGEX = Regex("\\b(hey|hei|ehi|ei|ok|okay|eh|hi)[ ,]+(claude|cloud|clod|claud|clode|clot|claudio)\\b")
+
+  private fun isWakePhrase(text: String): Boolean = WAKE_REGEX.containsMatchIn(text.lowercase())
 
   private fun isStopWord(text: String): Boolean {
     val t = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()

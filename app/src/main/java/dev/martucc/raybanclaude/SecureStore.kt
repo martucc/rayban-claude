@@ -81,6 +81,24 @@ class SecureStore(context: Context) {
     get() = prefs.getString(KEY_MUSIC_WAKE, MUSIC_WAKE_PHONE) ?: MUSIC_WAKE_PHONE
     set(value) = prefs.edit().putString(KEY_MUSIC_WAKE, value).apply()
 
+  /** "Hey Claude" con il riconoscimento vocale degli occhiali (SDK Meta, sperimentale). */
+  var metaSpeech: Boolean
+    get() = prefs.getBoolean(KEY_META_SPEECH, false)
+    set(value) = prefs.edit().putBoolean(KEY_META_SPEECH, value).apply()
+
+  /** Chiave API di Cartesia (cifrata come le altre). */
+  var cartesiaKey: String?
+    get() = getSecret(KEY_CARTESIA)
+    set(value) = putSecret(KEY_CARTESIA, value)
+
+  var cartesiaVoiceId: String?
+    get() = prefs.getString(KEY_CARTESIA_VOICE, null)
+    set(value) = prefs.edit().putString(KEY_CARTESIA_VOICE, value).apply()
+
+  var cartesiaVoiceName: String?
+    get() = prefs.getString(KEY_CARTESIA_VOICE_NAME, null)
+    set(value) = prefs.edit().putString(KEY_CARTESIA_VOICE_NAME, value).apply()
+
   /** Stile del suono di attivazione (vedi Chime.STYLES). */
   var chimeStyle: String
     get() = prefs.getString(KEY_CHIME, null)?.takeIf { id -> Chime.STYLES.any { it.id == id } } ?: Chime.DEFAULT
@@ -145,6 +163,10 @@ class SecureStore(context: Context) {
     private const val KEY_ENGINE = "voice_engine"
     private const val KEY_MUSIC_WAKE = "music_wake"
     private const val KEY_CHIME = "chime_style"
+    private const val KEY_META_SPEECH = "meta_speech"
+    private const val KEY_CARTESIA = "cartesia_key_enc"
+    private const val KEY_CARTESIA_VOICE = "cartesia_voice"
+    private const val KEY_CARTESIA_VOICE_NAME = "cartesia_voice_name"
     const val MUSIC_WAKE_PHONE = "telefono"
     const val MUSIC_WAKE_GLASSES = "occhiali"
     const val MUSIC_WAKE_OFF = "off"
@@ -152,5 +174,6 @@ class SecureStore(context: Context) {
     const val ENGINE_PIPER = "piper"
     const val ENGINE_ANDROID = "android"
     const val ENGINE_ELEVEN = "eleven"
+    const val ENGINE_CARTESIA = "cartesia"
   }
 }

@@ -90,6 +90,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.mwdat.core)
   implementation(libs.mwdat.camera)
+  implementation(libs.mwdat.speech)
   implementation(libs.anthropic.java)
   implementation(libs.androidx.core.ktx)
   implementation(libs.okhttp)
