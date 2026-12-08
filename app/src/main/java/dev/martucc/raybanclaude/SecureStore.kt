@@ -83,7 +83,7 @@ class SecureStore(context: Context) {
 
   /** Stile del suono di attivazione (vedi Chime.STYLES). */
   var chimeStyle: String
-    get() = prefs.getString(KEY_CHIME, Chime.DEFAULT) ?: Chime.DEFAULT
+    get() = prefs.getString(KEY_CHIME, null)?.takeIf { id -> Chime.STYLES.any { it.id == id } } ?: Chime.DEFAULT
     set(value) = prefs.edit().putString(KEY_CHIME, value).apply()
 
   /** Legge ad alta voce negli occhiali i messaggi che arrivano (WhatsApp, SMS...). */

@@ -79,7 +79,8 @@ private val TOPICS =
             listOf("Hey Claude", "Okay Claude"),
             listOf(
                 "Senti la campanella: parla pure. Dopo la risposta ti riascolto da solo, quindi puoi continuare a ruota libera.",
-                "Per chiudere di' \"basta\" o \"ciao\", oppure stai zitto qualche secondo.",
+                "Quando ho capito senti un secondo suono, e mentre penso un sottofondo leggerissimo.",
+                "Per chiudere di' \"stop\", \"annulla\", \"grazie\" o \"a posto\", oppure stai zitto: non riapro il microfono. Se capisco da solo che abbiamo finito, chiudo io.",
                 "Puoi anche toccare la sfera nella schermata Parla, o scrivere.",
                 "Con la musica accesa ti sento dal microfono del telefono (gli occhiali la rovinerebbero): parla un filo più forte. Mentre parliamo la musica va in pausa e poi riparte da sola. Si cambia in Impostazioni.",
             ),

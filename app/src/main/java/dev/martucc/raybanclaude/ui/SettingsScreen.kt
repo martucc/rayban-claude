@@ -153,9 +153,13 @@ fun SettingsScreen(
     VoicePanel(ui)
 
     // ---------------------------------------------------------------- Suono
-    SectionLabel("Suono di attivazione")
+    SectionLabel("Suoni")
     Panel {
-      Text("Tocca per sentirlo", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      Text(
+          "Tre suoni: quando ti ascolto, quando ho capito e un sottofondo leggero mentre penso. Tocca per sentirli.",
+          style = MaterialTheme.typography.bodySmall,
+          color = Palette.TextDim,
+      )
       Spacer(Modifier.height(10.dp))
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         dev.martucc.raybanclaude.Chime.STYLES.forEach { st ->
