@@ -96,5 +96,6 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.vosk.android)
   implementation(libs.commons.compress)
+  implementation(libs.health.connect)
   testImplementation("junit:junit:4.13.2")
 }

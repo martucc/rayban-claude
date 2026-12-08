@@ -32,6 +32,11 @@ class MainActivity : ComponentActivity() {
         glasses.onCameraPermissionResult(status == PermissionStatus.Granted)
       }
 
+  private val healthPermissions =
+      registerForActivityResult(androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()) {
+        Assistant.refreshHealth()
+      }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
@@ -50,6 +55,14 @@ class MainActivity : ComponentActivity() {
     Assistant.init(this)
     glasses.askCameraPermission = {
       runOnUiThread { runCatching { glassesCameraPermission.launch(Permission.CAMERA) } }
+    }
+    Assistant.requestHealth = { perms ->
+      runOnUiThread {
+        runCatching { healthPermissions.launch(perms) }.onFailure {
+          Log.w("MainActivity", "Health Connect", it)
+          Assistant.openHealthSettings()
+        }
+      }
     }
     setContent {
       MainScreen(
@@ -80,10 +93,14 @@ class MainActivity : ComponentActivity() {
         )
     )
     if (sdkInitialized) lifecycleScope.launch { glasses.refreshCameraPermission() }
+    Assistant.refreshHealth()
   }
 
   override fun onDestroy() {
-    if (!safeMode) Assistant.glasses.askCameraPermission = null
+    if (!safeMode) {
+      Assistant.glasses.askCameraPermission = null
+      Assistant.requestHealth = null
+    }
     super.onDestroy()
   }
 
