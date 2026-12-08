@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -68,7 +69,7 @@ private val TOPICS =
             listOf(
                 "Nell'app Meta AI attiva la Modalità sviluppatore, poi qui tocca \"Collega occhiali\" e autorizza la fotocamera.",
                 "In Impostazioni incolla la chiave API di Anthropic.",
-                "Attiva \"Hey Claude\" e i permessi della card \"Da attivare una volta\". La prima volta scarica anche la voce (circa 65 MB, solo in Wi-Fi).",
+                "Attiva \"Hey Claude\" e i permessi della card \"Da attivare una volta\". La prima volta scarica anche la voce (da 26 a 126 MB, solo in Wi-Fi).",
             ),
         ),
         Topic(
@@ -160,8 +161,26 @@ private val TOPICS =
             listOf("Meteo dove sei, impegni, promemoria e due o tre notizie. Breve, promesso."),
         ),
         Topic(
+            Icons.Default.Psychology,
+            "Ti conosco (e cresco)",
+            "La scheda Memoria: chi sei tu, chi sono io",
+            listOf(
+                "Ricordati che sono allergico alle noci",
+                "Mia sorella si chiama Giulia",
+                "D'ora in poi chiamami capo",
+                "Cosa sai di me?",
+                "Dimentica la storia della palestra",
+            ),
+            listOf(
+                "Dopo ogni chiacchierata rileggo quello che ci siamo detti e mi segno le cose importanti su di te, più una riga di diario.",
+                "Ogni qualche giorno mi fermo a pensare a chi sono per te e riscrivo la mia identità: la trovi in cima alla scheda Memoria, con lo storico di come sono cambiato.",
+                "Hai già parlato tanto con ChatGPT o Gemini? Nella scheda Memoria copia il prompt, incollalo lì e incolla qui la risposta: imparo tutto in un colpo.",
+                "Puoi correggere, fissare in alto o cancellare ogni ricordo. Resta tutto sul telefono; \"Esporta\" lo salva in Documenti/Claude.",
+            ),
+        ),
+        Topic(
             Icons.Default.Bookmark,
-            "Memoria e note",
+            "Note e ricordi",
             "Tutto resta sul telefono",
             listOf(
                 "Prendi nota: comprare le lampadine",

@@ -287,7 +287,9 @@ class Profile private constructor(context: Context) {
         d <= 0 -> "oggi"
         d == 1L -> "ieri"
         d < 7 -> "$d giorni fa"
+        d < 14 -> "una settimana fa"
         d < 30 -> "${d / 7} settimane fa"
+        d < 60 -> "un mese fa"
         else -> "${d / 30} mesi fa"
       }
     }
