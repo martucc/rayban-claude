@@ -163,6 +163,10 @@ fun SettingsScreen(
     Spacer(Modifier.height(12.dp))
     CartesiaPanel(ui)
 
+    // ---------------------------------------------------------------- Salute
+    SectionLabel("Salute")
+    HealthPanel(ui.health)
+
     // ---------------------------------------------------------------- Suono
     SectionLabel("Suoni")
     Panel {
@@ -292,6 +296,44 @@ private fun Segmented(options: List<Pair<String, String>>, selected: String, onS
           contentAlignment = Alignment.Center,
       ) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Palette.Text else Palette.TextDim)
+      }
+    }
+  }
+}
+
+@Composable
+private fun HealthPanel(health: Int) {
+  Panel {
+    val (label, color) =
+        when (health) {
+          3 -> "Collegato: chiedimi di passi, sonno, battito, peso, allenamenti…" to Palette.Good
+          2 -> "Non collegato" to Palette.Warn
+          1 -> "Va installato o aggiornato dal Play Store" to Palette.Warn
+          else -> "Non disponibile su questo telefono" to Palette.TextDim
+        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+      Spacer(Modifier.width(10.dp))
+      Column(Modifier.weight(1f)) {
+        Text("Health Connect", style = MaterialTheme.typography.titleSmall)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "Leggo (solo leggo) i dati che Samsung Health, l'orologio e le altre app salvano in Health Connect. Restano sul telefono: a Claude mando solo il riassunto che serve per risponderti.",
+        style = MaterialTheme.typography.bodySmall,
+        color = Palette.TextDim,
+    )
+    if (health > 0) {
+      Spacer(Modifier.height(12.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (health == 3) {
+          OutlinedButton(onClick = Assistant::connectHealth) { Text("Aggiungi permessi") }
+          OutlinedButton(onClick = Assistant::openHealthSettings) { Text("Gestisci") }
+        } else {
+          Button(onClick = Assistant::connectHealth) { Text(if (health == 1) "Installa Health Connect" else "Collega Health Connect") }
+        }
       }
     }
   }

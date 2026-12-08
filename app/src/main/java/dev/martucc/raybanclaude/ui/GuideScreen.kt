@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ExpandMore
@@ -177,6 +178,24 @@ private val TOPICS =
                 "Ogni qualche giorno mi fermo a pensare a chi sono per te e riscrivo la mia identità: la trovi in cima alla scheda Memoria, con lo storico di come sono cambiato.",
                 "Hai già parlato tanto con ChatGPT o Gemini? Nella scheda Memoria copia il prompt, incollalo lì e incolla qui la risposta: imparo tutto in un colpo.",
                 "Puoi correggere, fissare in alto o cancellare ogni ricordo. Resta tutto sul telefono; \"Esporta\" lo salva in Documenti/Claude.",
+            ),
+        ),
+        Topic(
+            Icons.Default.Favorite,
+            "Salute",
+            "I tuoi dati da Health Connect",
+            listOf(
+                "Quanti passi ho fatto oggi?",
+                "Come ho dormito stanotte?",
+                "Questa settimana ho dormito meglio della scorsa?",
+                "Com'è il mio battito a riposo ultimamente?",
+                "Quanto peso adesso e quanto pesavo un mese fa?",
+                "Che allenamenti ho fatto questa settimana?",
+            ),
+            listOf(
+                "Una volta sola: Impostazioni, sezione Salute, \"Collega Health Connect\" e consenti tutto.",
+                "In Samsung Health attiva la sincronizzazione con Health Connect (Impostazioni di Samsung Health, Health Connect).",
+                "Non sono un medico: per valori strani ti dico di sentirlo.",
             ),
         ),
         Topic(

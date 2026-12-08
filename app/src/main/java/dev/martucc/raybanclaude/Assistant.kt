@@ -68,6 +68,8 @@ object Assistant {
       val metaSpeech: Boolean = false,
       val hasCartesiaKey: Boolean = false,
       val cartesiaVoiceName: String? = null,
+      /** 0 = non disponibile, 1 = da aggiornare/installare, 2 = disponibile ma non collegato, 3 = collegato. */
+      val health: Int = 0,
       val modelDownload: Int? = null,
       val voiceEngine: String = SecureStore.ENGINE_PIPER,
       val piperVoice: String = NeuralVoice.DEFAULT,
@@ -208,6 +210,7 @@ object Assistant {
     Reminders.ensureChannel(appContext)
     Chime.init(appContext)
     Chime.style = store.chimeStyle
+    refreshHealth()
     if (speaker.neural.crashedLastTime()) {
       // L'ultima volta la voce neurale ha fatto chiudere l'app: torno alla voce di Android.
       store.voiceEngine = SecureStore.ENGINE_ANDROID
@@ -338,6 +341,56 @@ object Assistant {
     store.voiceEngine = SecureStore.ENGINE_CARTESIA
     refreshSettings()
     previewVoice()
+  }
+
+  // ---------------------------------------------------------------- Health Connect
+
+  /** Impostato da MainActivity: apre la schermata dei permessi di Health Connect. */
+  var requestHealth: ((Set<String>) -> Unit)? = null
+
+  fun refreshHealth() {
+    if (!initialized) return
+    scope.launch {
+      val h = Health(appContext)
+      val v =
+          when (h.status()) {
+            androidx.health.connect.client.HealthConnectClient.SDK_AVAILABLE -> if (h.connected()) 3 else 2
+            androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> 1
+            else -> 0
+          }
+      _ui.update { it.copy(health = v) }
+    }
+  }
+
+  fun connectHealth() {
+    if (_ui.value.health == 1) {
+      // Health Connect va installato/aggiornato dal Play Store.
+      val uri =
+          android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect%3A%2F%2Fonboarding")
+      runCatching {
+        appContext.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .setPackage("com.android.vending")
+                .putExtra("overlay", true)
+                .putExtra("callerId", appContext.packageName)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+      }
+      return
+    }
+    requestHealth?.invoke(Health.ALL_PERMISSIONS)
+  }
+
+  /** Apre le impostazioni di Health Connect (per togliere o cambiare i permessi). */
+  fun openHealthSettings() {
+    val intent =
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+          android.content.Intent(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS)
+              .putExtra(android.content.Intent.EXTRA_PACKAGE_NAME, appContext.packageName)
+        } else {
+          android.content.Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+        }
+    runCatching { appContext.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
   }
 
   fun setMetaSpeech(on: Boolean) {
