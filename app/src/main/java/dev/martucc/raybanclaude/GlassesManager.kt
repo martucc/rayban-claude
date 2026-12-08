@@ -20,6 +20,9 @@ import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.core.types.RegistrationState
+import com.meta.wearable.dat.speech.addSpeech
+import com.meta.wearable.dat.speech.removeSpeech
+import kotlinx.coroutines.async
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -185,6 +188,53 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
             wait = (wait * 2).coerceAtMost(30_000L)
           }
         }
+  }
+
+  /**
+   * Aspetta "Hey Claude" con il riconoscimento vocale che gira sugli occhiali (SDK Meta,
+   * sperimentale): niente canale Bluetooth "chiamata", quindi musica e video restano in alta
+   * qualita'. Restituisce true quando sente la frase, null se la funzione non e' disponibile
+   * (occhiali non collegati, SDK che rifiuta, errore), false se viene interrotto.
+   */
+  suspend fun awaitWakeViaSpeech(matches: (String) -> Boolean): Boolean? {
+    if (!started) return null
+    val s = awaitSession() ?: return null
+    val speech =
+        s.addSpeech(com.meta.wearable.dat.speech.SpeechConfiguration())
+            .fold({ it }, { e, _ ->
+              Log.w(TAG, "addSpeech: ${e.description}")
+              null
+            }) ?: return null
+    try {
+      speech.start().errorOrNull()?.let {
+        Log.w(TAG, "speech.start: $it")
+        return null
+      }
+      return kotlinx.coroutines.coroutineScope {
+        val heard = async {
+          speech.transcriptions.first { r -> r.text.isNotBlank() && matches(r.text) }
+          true
+        }
+        val failed = async {
+          // Se il riconoscimento non parte, o si ferma da solo, torniamo al Bluetooth.
+          val st = com.meta.wearable.dat.speech.types.SpeechState.STARTED
+          withTimeoutOrNull(10_000) { speech.state.first { it == st } } ?: return@async null
+          speech.state.first { it == com.meta.wearable.dat.speech.types.SpeechState.STOPPED }
+          delay(500)
+          null
+        }
+        val first = kotlinx.coroutines.selects.select<Boolean?> {
+          heard.onAwait { it }
+          failed.onAwait { it }
+        }
+        heard.cancel()
+        failed.cancel()
+        first
+      }
+    } finally {
+      runCatching { speech.stop() }
+      runCatching { s.removeSpeech() }
+    }
   }
 
   /** Aspetta che gli occhiali siano pronti (se ci sono) prima di arrendersi. */

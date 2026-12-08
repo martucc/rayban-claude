@@ -36,7 +36,21 @@ class DeviceControls(context: Context) {
   }
 
   val musicActive: Boolean
-    get() = am.isMusicActive
+    // Non solo "musica": qualsiasi app che riproduce media (video, giochi, podcast). La lista
+    // delle riproduzioni attive e' piu' affidabile di isMusicActive col canale chiamata aperto.
+    get() =
+        am.isMusicActive ||
+            runCatching {
+                  am.activePlaybackConfigurations.any {
+                    it.audioAttributes.usage in
+                        setOf(
+                            android.media.AudioAttributes.USAGE_MEDIA,
+                            android.media.AudioAttributes.USAGE_GAME,
+                            android.media.AudioAttributes.USAGE_UNKNOWN,
+                        )
+                  }
+                }
+                .getOrDefault(false)
 
   /** Volume musica in percentuale (0-100). */
   fun volumePercent(): Int {

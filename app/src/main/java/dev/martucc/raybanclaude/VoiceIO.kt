@@ -26,6 +26,9 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import android.media.AudioTrack
+import android.media.AudioFormat
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -267,7 +270,15 @@ class Speaker(context: Context, private val store: SecureStore) {
       if (ok.isSuccess) return
       Log.w(TAG, "ElevenLabs fallito, uso un'altra voce", ok.exceptionOrNull())
     }
-    if (engine != SecureStore.ENGINE_ANDROID && neural.isDownloaded(store.piperVoice)) {
+    val cKey = store.cartesiaKey
+    val cVoice = store.cartesiaVoiceId
+    if (engine == SecureStore.ENGINE_CARTESIA && cKey != null && cVoice != null) {
+      val ok = runCatching { speakCartesia(text, cKey, cVoice, overCall) }
+      if (ok.isSuccess) return
+      if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
+      Log.w(TAG, "Cartesia fallita, uso un'altra voce", ok.exceptionOrNull())
+    }
+    if (engine != SecureStore.ENGINE_ANDROID && engine != SecureStore.ENGINE_CARTESIA && neural.isDownloaded(store.piperVoice)) {
       val ok = runCatching { neural.speak(store.piperVoice, Pronuncia.forEspeak(text), attributes(overCall)) }
       if (ok.isSuccess) return
       if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
@@ -284,6 +295,118 @@ class Speaker(context: Context, private val store: SecureStore) {
           )
           .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
           .build()
+
+  @Volatile private var cartesiaTrack: AudioTrack? = null
+
+  /**
+   * Voce Cartesia: l'audio arriva a pezzi (PCM 16 bit) e parte appena arriva il primo, cosi' la
+   * risposta inizia quasi subito anche se e' lunga.
+   */
+  private suspend fun speakCartesia(text: String, key: String, voiceId: String, overCall: Boolean) =
+      withContext(Dispatchers.IO) {
+        val body =
+            JSONObject()
+                .put("model_id", CARTESIA_MODEL)
+                .put("transcript", text)
+                .put("voice", JSONObject().put("mode", "id").put("id", voiceId))
+                .put("language", "it")
+                .put(
+                    "output_format",
+                    JSONObject().put("container", "raw").put("encoding", "pcm_s16le").put("sample_rate", CARTESIA_RATE),
+                )
+                .toString()
+                .toRequestBody("application/json".toMediaType())
+        val req =
+            Request.Builder()
+                .url("https://api.cartesia.ai/tts/bytes")
+                .header("Authorization", "Bearer $key")
+                .header("Cartesia-Version", CARTESIA_VERSION)
+                .post(body)
+                .build()
+        http.newCall(req).execute().use { resp ->
+          if (!resp.isSuccessful) error("Cartesia HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+          val stream = resp.body!!.byteStream()
+          val minBuf =
+              AudioTrack.getMinBufferSize(CARTESIA_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+          val t =
+              AudioTrack.Builder()
+                  .setAudioAttributes(attributes(overCall))
+                  .setAudioFormat(
+                      AudioFormat.Builder()
+                          .setSampleRate(CARTESIA_RATE)
+                          .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                          .build()
+                  )
+                  .setBufferSizeInBytes(maxOf(minBuf, CARTESIA_RATE))
+                  .setTransferMode(AudioTrack.MODE_STREAM)
+                  .build()
+          cartesiaTrack = t
+          try {
+            t.play()
+            val buf = ByteArray(8192)
+            var written = 0L
+            var carry = -1
+            while (true) {
+              kotlinx.coroutines.currentCoroutineContext().ensureActive()
+              var n = stream.read(buf, if (carry >= 0) 1 else 0, buf.size - 1)
+              if (n < 0) break
+              if (carry >= 0) {
+                buf[0] = carry.toByte()
+                n += 1
+                carry = -1
+              }
+              // Campioni da 2 byte: un byte spaiato passa al giro dopo.
+              if (n % 2 == 1) {
+                carry = buf[n - 1].toInt() and 0xFF
+                n -= 1
+              }
+              if (n > 0) {
+                t.write(buf, 0, n)
+                written += n / 2
+              }
+            }
+            while (t.playbackHeadPosition < written) {
+              kotlinx.coroutines.currentCoroutineContext().ensureActive()
+              delay(30)
+            }
+          } finally {
+            runCatching { t.stop() }
+            t.release()
+            cartesiaTrack = null
+          }
+        }
+      }
+
+  /** Voci italiane di Cartesia per l'elenco nelle impostazioni: (id, nome, descrizione). */
+  suspend fun cartesiaVoices(key: String): List<Triple<String, String, String>> =
+      withContext(Dispatchers.IO) {
+        val out = mutableListOf<Triple<String, String, String>>()
+        var after: String? = null
+        repeat(5) {
+          val url =
+              "https://api.cartesia.ai/voices?language=it&limit=100" + (after?.let { "&starting_after=$it" } ?: "")
+          val req =
+              Request.Builder()
+                  .url(url)
+                  .header("Authorization", "Bearer ${key.trim()}")
+                  .header("Cartesia-Version", CARTESIA_VERSION)
+                  .build()
+          val json =
+              http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Cartesia HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+                JSONObject(resp.body!!.string())
+              }
+          val data = json.optJSONArray("data") ?: return@withContext out
+          for (i in 0 until data.length()) {
+            val v = data.getJSONObject(i)
+            out += Triple(v.getString("id"), v.optString("name"), v.optString("description").ifEmpty { v.optString("tagline") })
+          }
+          if (!json.optBoolean("has_more")) return@withContext out
+          after = json.optString("next_page").ifEmpty { return@withContext out }
+        }
+        out
+      }
 
   private suspend fun speakEleven(text: String, key: String, overCall: Boolean) {
     val file = File(appContext.cacheDir, "voice.mp3")
@@ -369,6 +492,7 @@ class Speaker(context: Context, private val store: SecureStore) {
 
   fun stop() {
     neural.stop()
+    cartesiaTrack?.let { runCatching { it.pause(); it.flush() } }
     tts.stop()
     player?.let { runCatching { it.stop() } }
   }
@@ -380,6 +504,9 @@ class Speaker(context: Context, private val store: SecureStore) {
 
   companion object {
     private const val GOOGLE_TTS = "com.google.android.tts"
+    private const val CARTESIA_MODEL = "sonic-3.5"
+    private const val CARTESIA_VERSION = "2026-03-01"
+    private const val CARTESIA_RATE = 24_000
     private const val TAG = "Speaker"
     // Bassa latenza e italiano supportato.
     private const val ELEVEN_MODEL = "eleven_flash_v2_5"
