@@ -11,8 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Martucc Drive 2 ci manda la posizione quando parcheggi la Mazda. Accettiamo solo broadcast
- * firmati come provenienti da com.martucc.drive2 (Android 14+ condivide l'identita' del mittente).
+ * Integrazione opzionale: un'app di guida compatibile (oggi Martucc Drive 2, privata) ci manda la
+ * posizione quando parcheggi. Accettiamo solo broadcast firmati come provenienti da [DRIVE_PACKAGE]
+ * (Android 14+ condivide l'identita' del mittente). Senza quell'app non succede niente.
  */
 class ParkingReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {

@@ -10,8 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Quello che Claude sa di Martucc e chi e' Claude per lui. Tutto sul telefono, in un file JSON
+ * Quello che Claude sa dell'utente e chi e' Claude per lui. Tutto sul telefono, in un file JSON
  * privato dell'app:
+ * - nome: come si chiama l'utente; all'inizio non lo sa, lo impara parlando;
  * - fatti: cose stabili su di lui, divise per categoria (si sfogliano nella scheda Memoria);
  * - identita': come Claude si vede in questo rapporto (soprannomi, battute ricorrenti, tono),
  *   riscritta ogni tanto da Claude stesso, con lo storico delle versioni;
@@ -39,6 +40,8 @@ class Profile private constructor(context: Context) {
       val firstMet: Long = 0,
       val conversations: Int = 0,
       val lastReflection: Long = 0,
+      /** Come si chiama l'utente. Vuoto finche' Claude non lo scopre parlando. */
+      val userName: String = "",
   ) {
     val currentIdentity: Identity?
       get() = identity.lastOrNull()
@@ -96,6 +99,15 @@ class Profile private constructor(context: Context) {
 
   fun forgetEverything() = update { Snapshot(firstMet = it.firstMet) }
 
+  /** Il nome dell'utente, o null se Claude non lo sa ancora. */
+  val userName: String?
+    get() = _state.value.userName.ifBlank { null }
+
+  fun setUserName(name: String) {
+    val clean = cleanName(name) ?: return
+    update { s -> if (s.userName == clean) s else s.copy(userName = clean) }
+  }
+
   // ---------------------------------------------------------------- Identita' e diario
 
   fun setIdentity(text: String, reason: String) = update { s ->
@@ -117,15 +129,24 @@ class Profile private constructor(context: Context) {
   /** Il blocco da mettere nel prompt: chi e' lui, chi sei tu, cosa e' successo di recente. */
   fun promptBlock(maxChars: Int = 9_000): String {
     val s = _state.value
-    if (s.facts.isEmpty() && s.identity.isEmpty() && s.diary.isEmpty()) return ""
     return buildString {
+      val name = s.userName.ifBlank { null }
+      if (name != null) {
+        appendLine("Si chiama $name.")
+      } else {
+        appendLine(
+            "Non sai ancora come si chiama: non inventare nomi. Quando viene naturale (non al primo " +
+                "scambio e non durante una richiesta veloce) chiediglielo una volta sola, poi salvalo con \"profilo\"."
+        )
+      }
+      appendLine()
       s.currentIdentity?.let {
-        appendLine("Chi sei tu per Martucc (la tua identita', scritta da te):")
+        appendLine("Chi sei tu per lui (la tua identita', scritta da te):")
         appendLine(it.text)
         appendLine()
       }
       if (s.facts.isNotEmpty()) {
-        appendLine("Cosa sai di Martucc:")
+        appendLine("Cosa sai di lui:")
         val sorted = s.facts.sortedWith(compareByDescending<Fact> { it.pinned }.thenByDescending { it.time })
         val byCat = sorted.groupBy { it.category }
         for (cat in CATEGORIES.map { it.id } + byCat.keys.filter { k -> CATEGORIES.none { it.id == k } }) {
@@ -195,7 +216,12 @@ class Profile private constructor(context: Context) {
                   firstMet = o.optLong("firstMet"),
                   conversations = o.optInt("conversations"),
                   lastReflection = o.optLong("lastReflection"),
+                  userName = o.optString("userName"),
               )
+          // Profili creati prima del campo nome: lo ricaviamo dai fatti ("Si chiama ...").
+          if (_state.value.userName.isBlank()) {
+            nameFromFacts(_state.value.facts)?.let { _state.value = _state.value.copy(userName = it) }
+          }
           nextId = maxOf(nextId, (_state.value.facts.maxOfOrNull { it.id } ?: 0) + 1)
         }
         .onFailure { Log.e(TAG, "load", it) }
@@ -228,6 +254,7 @@ class Profile private constructor(context: Context) {
           .put("firstMet", s.firstMet)
           .put("conversations", s.conversations)
           .put("lastReflection", s.lastReflection)
+          .put("userName", s.userName)
 
   private fun save(s: Snapshot) {
     runCatching {
@@ -241,7 +268,11 @@ class Profile private constructor(context: Context) {
         .onFailure { Log.e(TAG, "save", it) }
   }
 
-  data class Category(val id: String, val label: String)
+  /** [italian] is the original label, still accepted when Claude names a category by label. */
+  data class Category(val id: String, val labelRes: Int, val italian: String) {
+    val label: String
+      get() = Lang.str(labelRes).ifEmpty { italian }
+  }
 
   companion object {
     private const val TAG = "Profile"
@@ -250,23 +281,23 @@ class Profile private constructor(context: Context) {
 
     val CATEGORIES =
         listOf(
-            Category("chi", "Chi sei"),
-            Category("lavoro", "Lavoro e studio"),
-            Category("persone", "Persone"),
-            Category("gusti", "Gusti e passioni"),
-            Category("abitudini", "Abitudini e routine"),
-            Category("luoghi", "Luoghi"),
-            Category("salute", "Salute e sport"),
-            Category("obiettivi", "Obiettivi e progetti"),
-            Category("preferenze", "Come vuoi che ti parli"),
-            Category("altro", "Altro"),
+            Category("chi", R.string.cat_who, "Chi sei"),
+            Category("lavoro", R.string.cat_work, "Lavoro e studio"),
+            Category("persone", R.string.cat_people, "Persone"),
+            Category("gusti", R.string.cat_tastes, "Gusti e passioni"),
+            Category("abitudini", R.string.cat_habits, "Abitudini e routine"),
+            Category("luoghi", R.string.cat_places, "Luoghi"),
+            Category("salute", R.string.cat_health, "Salute e sport"),
+            Category("obiettivi", R.string.cat_goals, "Obiettivi e progetti"),
+            Category("preferenze", R.string.cat_prefs, "Come vuoi che ti parli"),
+            Category("altro", R.string.cat_other, "Altro"),
         )
 
     fun label(id: String) = CATEGORIES.firstOrNull { it.id == id }?.label ?: id.replaceFirstChar { it.uppercase() }
 
     fun normalizeCategory(raw: String): String {
       val r = raw.lowercase().trim()
-      CATEGORIES.firstOrNull { it.id == r || it.label.lowercase() == r }?.let { return it.id }
+      CATEGORIES.firstOrNull { it.id == r || it.italian.lowercase() == r || it.label.lowercase() == r }?.let { return it.id }
       return when {
         listOf("lavor", "studi", "carrier", "profess", "skill", "compet").any { r.contains(it) } -> "lavoro"
         listOf("famigl", "amic", "person", "relaz", "partner").any { r.contains(it) } -> "persone"
@@ -281,16 +312,34 @@ class Profile private constructor(context: Context) {
       }
     }
 
+    private val NAME_IN_FACT =
+        Regex("(?i)\\b(?:si chiama|il suo nome (?:e'|è)|vuole essere chiamat[oa]|his name is|her name is|their name is|is called)\\s+([\\p{L}][\\p{L}'\\-]{1,30})")
+
+    fun nameFromFacts(facts: List<Fact>): String? =
+        facts
+            .filter { it.category == "chi" || it.category == "preferenze" }
+            .sortedByDescending { it.time }
+            .firstNotNullOfOrNull { NAME_IN_FACT.find(it.text)?.groupValues?.get(1) }
+            ?.let(::cleanName)
+
+    /** A plausible name: one or two words, letters only, capitalized. */
+    fun cleanName(raw: String): String? {
+      val t = raw.trim().trim('.', ',', '"', '\'').split(Regex("\\s+")).take(2).joinToString(" ")
+      if (t.length !in 2..40 || t.any { !it.isLetter() && it != ' ' && it != '\'' && it != '-' }) return null
+      if (t.lowercase() in setOf("null", "nessuno", "sconosciuto", "utente", "lui", "lei", "unknown", "user")) return null
+      return t.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    }
+
     fun ago(t: Long): String {
-      val d = (System.currentTimeMillis() - t) / 86_400_000L
+      val d = ((System.currentTimeMillis() - t) / 86_400_000L).toInt()
       return when {
-        d <= 0 -> "oggi"
-        d == 1L -> "ieri"
-        d < 7 -> "$d giorni fa"
-        d < 14 -> "una settimana fa"
-        d < 30 -> "${d / 7} settimane fa"
-        d < 60 -> "un mese fa"
-        else -> "${d / 30} mesi fa"
+        d <= 0 -> Lang.str(R.string.ago_today)
+        d == 1 -> Lang.str(R.string.ago_yesterday)
+        d < 7 -> Lang.str(R.string.ago_days, d)
+        d < 14 -> Lang.str(R.string.ago_week)
+        d < 30 -> Lang.str(R.string.ago_weeks, d / 7)
+        d < 60 -> Lang.str(R.string.ago_month)
+        else -> Lang.str(R.string.ago_months, d / 30)
       }
     }
 

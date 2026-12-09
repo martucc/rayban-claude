@@ -51,7 +51,7 @@ object Assistant {
 
   data class UiState(
       val phase: Phase = Phase.IDLE,
-      val status: String = "Pronto",
+      val status: String = Lang.str(R.string.st_ready),
       val partial: String = "",
       val history: List<Exchange> = emptyList(),
       val hasApiKey: Boolean = false,
@@ -94,13 +94,13 @@ object Assistant {
       val msg =
           try {
             val n = withContext(Dispatchers.IO) { mind.importFrom(text) }
-            if (n == 0) "Non ho trovato niente di nuovo da imparare in quel testo."
-            else "Fatto: ho imparato $n cose nuove su di te."
+            if (n == 0) Lang.str(R.string.import_nothing)
+            else Lang.str(R.string.import_done, n)
           } catch (e: CancellationException) {
             throw e
           } catch (e: Exception) {
             Log.e(TAG, "import", e)
-            "Import non riuscito: ${e.message}"
+            Lang.str(R.string.import_failed, e.message ?: "")
           }
       done(msg)
     }
@@ -120,18 +120,9 @@ object Assistant {
       done()
     }
   }
-  /** Frasi che chiudono la conversazione (dette da sole o quasi). */
-  private val STOP_WORDS =
-      setOf(
-          "basta", "stop", "fine", "chiudi", "ciao", "annulla", "niente", "lascia stare", "lascia perdere",
-          "non importa", "a posto", "tutto a posto", "sono a posto", "è tutto", "e tutto", "nient'altro",
-          "niente altro", "no grazie", "grazie", "ok grazie", "okay grazie", "va bene grazie", "perfetto grazie",
-          "grazie mille", "grazie ciao", "ciao grazie", "grazie basta", "ok basta", "ok ciao", "a dopo",
-          "ci sentiamo", "buonanotte", "ottimo grazie", "apposto", "ok apposto", "ok a posto", "no niente",
-          "no basta", "no", "nulla", "no nulla", "stop stop", "zitto", "silenzio", "fermati", "smettila",
-      )
-  private val STOP_STARTS = listOf("annulla", "stop", "basta", "lascia stare", "lascia perdere", "fermati", "chiudi")
-  private val GOODBYES = listOf("Ok, a dopo.", "Ricevuto, chiudo.", "Va bene, sono qui se serve.", "Ok, mi metto da parte.")
+  /** Short goodbyes when the user ends the conversation (see Phrases for the stop words). */
+  private val GOODBYES
+    get() = Lang.str(R.string.goodbyes).split('|')
   /** Claude mette questo segno in fondo quando non si aspetta risposta: niente riascolto. */
   private const val END_MARK = "[[fine]]"
 
@@ -218,7 +209,7 @@ object Assistant {
       // L'ultima volta la voce neurale ha fatto chiudere l'app: torno alla voce di Android.
       store.voiceEngine = SecureStore.ENGINE_ANDROID
       _ui.update {
-        it.copy(error = "La voce naturale ha dato problemi sul tuo telefono: per ora uso la voce di Android. La puoi riprovare nelle impostazioni.")
+        it.copy(error = Lang.str(R.string.err_neural_crash))
       }
     }
     refreshSettings()
@@ -245,8 +236,8 @@ object Assistant {
             hasCartesiaKey = store.cartesiaKey != null,
             cartesiaVoiceName = store.cartesiaVoiceName,
             voiceEngine = store.voiceEngine,
-            piperVoice = store.piperVoice,
-            piperReady = speaker.neural.isDownloaded(store.piperVoice),
+            piperVoice = NeuralVoice.forLanguage(store.piperVoice),
+            piperReady = speaker.neural.isDownloaded(NeuralVoice.forLanguage(store.piperVoice)),
         )
       }
 
@@ -274,7 +265,7 @@ object Assistant {
   /** Scarica (se serve) e scalda la voce neurale scelta. */
   fun prepareVoice(onlyUnmetered: Boolean = false) {
     if (store.voiceEngine != SecureStore.ENGINE_PIPER) return
-    val id = store.piperVoice
+    val id = NeuralVoice.forLanguage(store.piperVoice)
     if (_ui.value.voiceDownload != null) return
     scope.launch {
       try {
@@ -288,7 +279,7 @@ object Assistant {
         throw e
       } catch (e: Throwable) {
         Log.e(TAG, "voce neurale", e)
-        _ui.update { it.copy(error = "Non riesco a scaricare la voce: ${e.message}") }
+        _ui.update { it.copy(error = Lang.str(R.string.err_voice_download, e.message ?: "")) }
       } finally {
         _ui.update { it.copy(voiceDownload = null) }
         refreshSettings()
@@ -348,15 +339,15 @@ object Assistant {
 
   /** Scarica l'elenco delle voci italiane; [done] riceve la lista o un messaggio d'errore. */
   fun loadCartesiaVoices(done: (List<Triple<String, String, String>>?, String?) -> Unit) {
-    val key = store.cartesiaKey ?: return done(null, "Prima inserisci la chiave API di Cartesia.")
+    val key = store.cartesiaKey ?: return done(null, Lang.str(R.string.err_cartesia_key))
     scope.launch {
       try {
         val list = speaker.cartesiaVoices(key)
-        done(list, if (list.isEmpty()) "Nessuna voce italiana trovata." else null)
+        done(list, if (list.isEmpty()) Lang.str(R.string.err_cartesia_none) else null)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        done(null, if (e.message?.contains("401") == true) "Chiave non valida: ricontrollala." else "Errore: ${e.message}")
+        done(null, if (e.message?.contains("401") == true) Lang.str(R.string.err_key_invalid) else Lang.str(R.string.err_generic, e.message ?: ""))
       }
     }
   }
@@ -449,7 +440,7 @@ object Assistant {
 
   fun previewVoice() {
     scope.launch {
-      say("Ciao Martucc, sono io. Meglio di prima, vero?")
+      say(profile.userName?.let { Lang.str(R.string.voice_preview_name, it) } ?: Lang.str(R.string.voice_preview))
       if (wakeJob?.isActive != true && sessionJob?.isActive != true) router.release()
     }
   }
@@ -470,7 +461,7 @@ object Assistant {
       try {
         handleQuestion(text.trim())
       } finally {
-        if (wakeJob?.isActive != true) setPhase(Phase.IDLE, "Pronto")
+        if (wakeJob?.isActive != true) setPhase(Phase.IDLE, Lang.str(R.string.st_ready))
       }
     }
   }
@@ -496,7 +487,7 @@ object Assistant {
           Log.e(TAG, "service", e)
           store.wakeWordEnabled = false
           refreshSettings()
-          _ui.update { it.copy(error = "Non riesco ad avviare \"Hey Claude\": ${e.message}") }
+          _ui.update { it.copy(error = Lang.str(R.string.err_wake_start, e.message ?: "")) }
         }
   }
 
@@ -511,13 +502,13 @@ object Assistant {
     wakeJob = null
     stopSession()
     router.release()
-    setPhase(Phase.IDLE, "Pronto")
+    setPhase(Phase.IDLE, Lang.str(R.string.st_ready))
   }
 
   private suspend fun wakeLoop() {
     try {
       if (!wake.isModelReady) {
-        setPhase(Phase.IDLE, "Scarico il modello per \"Hey Claude\"…")
+        setPhase(Phase.IDLE, Lang.str(R.string.st_wake_download))
         wake.ensureModel { p -> _ui.update { it.copy(modelDownload = p) } }
         _ui.update { it.copy(modelDownload = null) }
       }
@@ -532,35 +523,35 @@ object Assistant {
                 // Ascolto con il riconoscimento vocale degli occhiali (SDK Meta): niente canale
                 // "chiamata", l'audio degli occhiali resta sempre in alta qualita'.
                 router.release()
-                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (ascolto tramite Meta)")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_meta))
                 waitFor(null, phoneMic = false, viaMeta = true) { device.musicActive }
               }
               !music && store.idleListen == "sempre" -> {
                 router.routeToGlasses()
-                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_say))
                 waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { device.musicActive || store.idleListen != "sempre" }
               }
               !music -> {
                 // Niente canale "chiamata" mentre aspetto: gli occhiali restano liberi per foto,
                 // video e "Hey Meta". Mi chiami toccando gli occhiali o con "Hey Claude" vicino al telefono.
                 router.release()
-                setPhase(Phase.WAITING_WAKE, "Tocca gli occhiali o di' \"Hey Claude\"")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_tap))
                 waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true) { device.musicActive || store.idleListen != "tocco" }
               }
               store.musicWake == SecureStore.MUSIC_WAKE_PHONE -> {
                 // Il canale "chiamata" verso gli occhiali rovinerebbe la musica: ascolto dal telefono.
                 router.release()
-                setPhase(Phase.WAITING_WAKE, "Musica in corso: ti ascolto dal microfono del telefono")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_music_phone))
                 waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true) { !device.musicActive }
               }
               store.musicWake == SecureStore.MUSIC_WAKE_GLASSES -> {
                 router.routeToGlasses()
-                setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (musica in qualita' ridotta)")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_music_glasses))
                 waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { false }
               }
               else -> {
                 router.release()
-                setPhase(Phase.WAITING_WAKE, "Musica in corso: mettila in pausa e di' \"Hey Claude\"")
+                setPhase(Phase.WAITING_WAKE, Lang.str(R.string.st_wake_music_off))
                 waitFor(null, phoneMic = false, listen = false) { !device.musicActive }
               }
             }
@@ -570,7 +561,7 @@ object Assistant {
           WakeEvent.MetaUnavailable -> {
             metaPausedUntil = System.currentTimeMillis() + 2 * 60_000L
             _ui.update {
-              it.copy(error = "L'ascolto tramite Meta non risponde: per ora uso il microfono Bluetooth degli occhiali e riprovo tra poco.")
+              it.copy(error = Lang.str(R.string.err_meta_speech))
             }
             continue
           }
@@ -706,7 +697,7 @@ object Assistant {
     if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return
     val text = m.text.take(300)
     announce(
-        "Messaggio da ${m.sender} su ${m.app}: $text",
+        Lang.str(R.string.say_incoming_msg, m.sender, m.app, text),
         "Ho appena letto ad alta voce all'utente questo messaggio arrivato su ${m.app} da ${m.sender}: \"$text\". " +
             if (m.reply != null) "Se vuole rispondere usa lo strumento rispondi con mittente \"${m.sender}\"."
             else "Da qui non si puo' rispondere a questo messaggio.",
@@ -722,7 +713,7 @@ object Assistant {
 
   private suspend fun conversation(maxSilentRounds: Int = 2) {
     if (store.apiKey == null) {
-      _ui.update { it.copy(error = "Prima metti la chiave API nelle impostazioni.") }
+      _ui.update { it.copy(error = Lang.str(R.string.err_no_key)) }
       return
     }
     try {
@@ -732,11 +723,11 @@ object Assistant {
         val onGlasses = router.routeToGlasses()
         if (!onGlasses && silentRounds == 0 && _ui.value.history.isEmpty()) {
           _ui.update {
-            it.copy(error = "Occhiali non collegati come audio Bluetooth: uso microfono e casse del telefono.")
+            it.copy(error = Lang.str(R.string.err_no_bt))
           }
         }
         speaker.beep(router.routed)
-        setPhase(Phase.LISTENING, "Ti ascolto…")
+        setPhase(Phase.LISTENING, Lang.str(R.string.st_listening))
         val heard = listener.listenOnce { p -> _ui.update { it.copy(partial = p) } }
         _ui.update { it.copy(partial = "") }
         if (heard == null) {
@@ -764,7 +755,7 @@ object Assistant {
         if (callStarted) {
           callStarted = false
           router.release()
-          setPhase(Phase.IDLE, "In chiamata…")
+          setPhase(Phase.IDLE, Lang.str(R.string.st_in_call))
           phone.awaitCallEnd()
           break
         }
@@ -778,14 +769,14 @@ object Assistant {
     } finally {
       if (wakeJob?.isActive != true) {
         router.release()
-        setPhase(Phase.IDLE, "Pronto")
+        setPhase(Phase.IDLE, Lang.str(R.string.st_ready))
       }
     }
   }
 
   /** Risponde; restituisce true se la conversazione e' finita (Claude non aspetta risposta). */
   private suspend fun handleQuestion(question: String, context: String? = null): Boolean {
-    setPhase(Phase.THINKING, "Ci penso…")
+    setPhase(Phase.THINKING, Lang.str(R.string.st_thinking))
     currentPhoto = null
     val prompt = if (context != null) "[$context]\n$question" else question
     val rawAnswer =
@@ -795,20 +786,20 @@ object Assistant {
         } catch (e: CancellationException) {
           throw e
         } catch (e: UnauthorizedException) {
-          "La chiave API non funziona, controllala nelle impostazioni."
+          Lang.str(R.string.err_api_key)
         } catch (e: RateLimitException) {
-          "Troppe richieste, aspetta qualche secondo."
+          Lang.str(R.string.err_rate)
         } catch (e: AnthropicIoException) {
-          "Non riesco a collegarmi a internet."
+          Lang.str(R.string.err_offline)
         } catch (e: AnthropicServiceException) {
           Log.e(TAG, "API error", e)
-          "Errore dal servizio di Claude: ${e.statusCode()}."
+          Lang.str(R.string.err_api_status, e.statusCode())
         } catch (e: Exception) {
           Log.e(TAG, "ask failed", e)
-          "Qualcosa e' andato storto: ${e.message}"
+          Lang.str(R.string.err_wrong, e.message ?: "")
         }
     val finished = rawAnswer.contains(END_MARK, ignoreCase = true)
-    val answer = rawAnswer.replace(END_MARK, "", ignoreCase = true).trim().ifEmpty { "Fatto." }
+    val answer = rawAnswer.replace(END_MARK, "", ignoreCase = true).trim().ifEmpty { Lang.str(R.string.done_short) }
     _ui.update { it.copy(history = it.history + Exchange(question, answer, currentPhoto)) }
     // Quando la conversazione resta ferma, la memoria la rilegge e impara.
     digestJob?.cancel()
@@ -816,7 +807,7 @@ object Assistant {
       delay(IDLE_DIGEST_MS)
       brain.endIfIdle()
     }
-    setPhase(Phase.SPEAKING, "Parlo…")
+    setPhase(Phase.SPEAKING, Lang.str(R.string.st_speaking))
     say(answer)
     return finished
   }
@@ -829,19 +820,19 @@ object Assistant {
         override suspend fun listen(timeoutMs: Long, language: String): String? {
           router.routeToGlasses()
           speaker.beep(router.routed)
-          setPhase(Phase.LISTENING, "Ti ascolto…")
+          setPhase(Phase.LISTENING, Lang.str(R.string.st_listening))
           val heard =
               withTimeoutOrNull(timeoutMs) {
                 listener.listenOnce(language) { p -> _ui.update { it.copy(partial = p) } }
               }
           _ui.update { it.copy(partial = "") }
           listener.cancel()
-          setPhase(Phase.THINKING, "Ci penso…")
+          setPhase(Phase.THINKING, Lang.str(R.string.st_thinking))
           return heard
         }
 
         override suspend fun look(): ByteArray? {
-          say("Guardo.")
+          say(Lang.str(R.string.say_looking))
           val jpeg = glasses.takePhotoJpeg()
           if (jpeg != null) currentPhoto = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
           return jpeg
@@ -866,7 +857,7 @@ object Assistant {
     try {
       while (silent < TRANSLATOR_SILENT_ROUNDS) {
         router.routeToGlasses()
-        setPhase(Phase.LISTENING, "Traduttore $name: di' \"stop\" per uscire")
+        setPhase(Phase.LISTENING, Lang.str(R.string.st_translator, name))
         val heard = listener.listenOnce(tag) { p -> _ui.update { it.copy(partial = p) } }
         _ui.update { it.copy(partial = "") }
         if (heard == null) {
@@ -874,22 +865,23 @@ object Assistant {
           continue
         }
         silent = 0
-        if (Toolbox.words(heard).any { it in TRANSLATOR_STOP }) break
-        setPhase(Phase.THINKING, "Traduco…")
+        if (Toolbox.words(heard).any { it in Phrases.translatorStop }) break
+        setPhase(Phase.THINKING, Lang.str(R.string.st_translating))
         val it =
             runCatching {
                   brain.quick(
-                      "Sei un interprete. Traduci in italiano naturale e parlato quello che ti viene " +
-                          "detto (trascrizione vocale, puo' avere errori). Rispondi solo con la traduzione.",
+                      "You are an interpreter. Translate what you are told into natural, spoken " +
+                          "${Lang.englishName} (it is a speech transcription and may contain errors). " +
+                          "Reply with the translation only.",
                       heard,
                   )
                 }
-                .getOrElse { "Non riesco a tradurre adesso." }
+                .getOrElse { Lang.str(R.string.err_translate) }
         _ui.update { s -> s.copy(history = s.history + Exchange("[$name] $heard", it)) }
         say(it)
       }
     } finally {
-      say("Traduttore spento.")
+      say(Lang.str(R.string.say_translator_off))
     }
   }
 
@@ -927,9 +919,9 @@ object Assistant {
 
   private fun isStopWord(text: String): Boolean {
     val t = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
-    if (t in STOP_WORDS) return true
-    // "annulla, niente", "stop grazie", "basta così": comandi corti che iniziano per stop.
-    return t.split(' ').size <= 4 && STOP_STARTS.any { t == it || t.startsWith("$it ") }
+    if (t in Phrases.stopPhrases) return true
+    // "stop thanks", "annulla, niente", "basta così": short commands starting with a stop word.
+    return t.split(' ').size <= 4 && Phrases.stopStarts.any { t == it || t.startsWith("$it ") }
   }
 
   private fun setPhase(phase: Phase, status: String) {
@@ -939,5 +931,4 @@ object Assistant {
 
   private const val SCO_RELEASE_MS = 500L
   private const val TRANSLATOR_SILENT_ROUNDS = 6
-  private val TRANSLATOR_STOP = setOf("stop", "basta", "exit", "alto", "arrêt", "arrete")
 }

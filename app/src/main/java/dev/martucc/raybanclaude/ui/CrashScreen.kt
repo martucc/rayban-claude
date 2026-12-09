@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +45,8 @@ fun CrashScreen(report: String, onContinue: () -> Unit) {
           Modifier.safeDrawingPadding().padding(16.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text("L'app e' crashata", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-        Text("Premi \"Copia report\" e incollalo in chat a Claude.")
+        Text(stringResource(R.string.crash_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.crash_body))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(
               onClick = {
@@ -54,9 +56,14 @@ fun CrashScreen(report: String, onContinue: () -> Unit) {
                 copied = true
               }
           ) {
-            Text(if (copied) "Copiato ✓" else "Copia report")
+            Text(if (copied) stringResource(R.string.copied) else stringResource(R.string.crash_copy))
           }
-          OutlinedButton(onClick = onContinue) { Text("Riprova ad aprire") }
+          OutlinedButton(onClick = {
+            dev.martucc.raybanclaude.Feedback.open(context, dev.martucc.raybanclaude.Feedback.bugUrl(report))
+          }) { Text(stringResource(R.string.help_report_bug)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedButton(onClick = onContinue) { Text(stringResource(R.string.crash_retry)) }
         }
         Text(
             report,

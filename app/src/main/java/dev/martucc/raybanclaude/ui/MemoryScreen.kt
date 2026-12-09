@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -82,7 +84,7 @@ private fun catColor(id: String): Color =
     }
 
 /**
- * La scheda "Memoria": chi e' Claude per Martucc, tutto quello che sa di lui (da sfogliare,
+ * La scheda "Memoria": chi e' Claude per te, tutto quello che sa di lui (da sfogliare,
  * correggere, fissare o cancellare), il diario delle conversazioni e l'import da un'altra AI.
  */
 @Composable
@@ -112,11 +114,11 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
     item {
       Spacer(Modifier.height(8.dp))
       Row(verticalAlignment = Alignment.CenterVertically) {
-        SectionLabel("Cosa so di te", Modifier.weight(1f))
+        SectionLabel(stringResource(R.string.mem_what_i_know), Modifier.weight(1f))
         TextButton(onClick = { adding = true }) {
           Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
           Spacer(Modifier.width(4.dp))
-          Text("Aggiungi")
+          Text(stringResource(R.string.action_add))
         }
       }
       SearchField(query) { query = it }
@@ -127,8 +129,8 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
       item {
         Text(
             if (profile.facts.isEmpty())
-                "Ancora niente. Parliamo un po', oppure importa quello che sa di te un'altra AI qui sopra."
-            else "Nessun ricordo con questi filtri.",
+                stringResource(R.string.mem_empty)
+            else stringResource(R.string.mem_no_match),
             Modifier.padding(vertical = 16.dp, horizontal = 4.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.TextDim,
@@ -140,7 +142,7 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
     if (profile.diary.isNotEmpty()) {
       item {
         Spacer(Modifier.height(12.dp))
-        SectionLabel("Diario delle nostre chiacchierate")
+        SectionLabel(stringResource(R.string.mem_diary))
       }
       item { Diary(profile.diary) }
     }
@@ -156,16 +158,16 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
         val ctx = LocalContext.current
         OutlinedButton(onClick = {
           dev.martucc.raybanclaude.Assistant.exportMemory()
-          Toast.makeText(ctx, "Salvata in Documenti/Claude/memoria.json", Toast.LENGTH_LONG).show()
-        }) { Text("Esporta") }
-        TextButton(onClick = { confirmWipe = true }) { Text("Dimentica tutto", color = Palette.Bad) }
+          Toast.makeText(ctx, ctx.getString(R.string.mem_exported), Toast.LENGTH_LONG).show()
+        }) { Text(stringResource(R.string.action_export)) }
+        TextButton(onClick = { confirmWipe = true }) { Text(stringResource(R.string.mem_forget_all), color = Palette.Bad) }
       }
     }
   }
 
   editing?.let { f ->
     FactDialog(
-        title = "Modifica ricordo",
+        title = stringResource(R.string.mem_edit),
         initialText = f.text,
         initialCategory = f.category,
         onDismiss = { editing = null },
@@ -179,7 +181,7 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
     }
   }
   if (adding) {
-    FactDialog("Nuovo ricordo", "", filter ?: "chi", onDismiss = { adding = false }) { text, cat ->
+    FactDialog(stringResource(R.string.mem_new), "", filter ?: "chi", onDismiss = { adding = false }) { text, cat ->
       dev.martucc.raybanclaude.Assistant.profile.addFact(cat, text, "scritto da te")
       adding = false
     }
@@ -187,15 +189,15 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
   if (confirmWipe) {
     AlertDialog(
         onDismissRequest = { confirmWipe = false },
-        title = { Text("Dimentico tutto?") },
-        text = { Text("Cancello tutto quello che so di te, il diario e la mia identità. Non si torna indietro (a meno che tu non abbia esportato).") },
+        title = { Text(stringResource(R.string.mem_forget_q)) },
+        text = { Text(stringResource(R.string.mem_forget_body)) },
         confirmButton = {
           TextButton(onClick = {
             dev.martucc.raybanclaude.Assistant.profile.forgetEverything()
             confirmWipe = false
-          }) { Text("Sì, cancella", color = Palette.Bad) }
+          }) { Text(stringResource(R.string.mem_forget_yes), color = Palette.Bad) }
         },
-        dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("No") } },
+        dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text(stringResource(R.string.action_no)) } },
         containerColor = Palette.SurfaceHigh,
     )
   }
@@ -205,12 +207,12 @@ fun MemoryScreen(profile: Profile.Snapshot, padding: PaddingValues) {
 private fun Header(p: Profile.Snapshot) {
   val days = ((System.currentTimeMillis() - p.firstMet) / 86_400_000L).coerceAtLeast(0) + 1
   Column {
-    Text("Memoria", style = MaterialTheme.typography.displaySmall)
+    Text(stringResource(R.string.tab_memory), style = MaterialTheme.typography.displaySmall)
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Stat("$days", if (days == 1L) "giorno insieme" else "giorni insieme", Modifier.weight(1f))
-      Stat("${p.facts.size}", "cose su di te", Modifier.weight(1f))
-      Stat("${p.conversations}", "chiacchierate", Modifier.weight(1f))
+      Stat("$days", if (days == 1L) stringResource(R.string.mem_day_together) else stringResource(R.string.mem_days_together), Modifier.weight(1f))
+      Stat("${p.facts.size}", stringResource(R.string.mem_things), Modifier.weight(1f))
+      Stat("${p.conversations}", stringResource(R.string.mem_chats), Modifier.weight(1f))
     }
   }
 }
@@ -244,18 +246,18 @@ private fun IdentityCard(p: Profile.Snapshot) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Icon(Icons.Outlined.AutoAwesome, null, tint = Palette.Clay, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
-      Text("CHI SONO PER TE", style = MaterialTheme.typography.labelSmall, color = Palette.Clay)
+      Text(stringResource(R.string.mem_who_i_am), style = MaterialTheme.typography.labelSmall, color = Palette.Clay)
     }
     Spacer(Modifier.height(12.dp))
     Text(
-        id?.text ?: "Non ho ancora una mia identità con te. Si forma da sola mentre parliamo: dopo qualche chiacchierata (o un import) mi fermo a pensare a chi sono per te.",
+        id?.text ?: stringResource(R.string.mem_no_identity),
         style = MaterialTheme.typography.bodyLarge.copy(fontStyle = if (id == null) FontStyle.Italic else FontStyle.Normal),
         color = if (id == null) Palette.TextDim else Palette.Text,
     )
     if (id != null) {
       Spacer(Modifier.height(10.dp))
       Text(
-          "Aggiornata ${Profile.ago(id.time)}" + (id.reason.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+          stringResource(R.string.mem_updated, Profile.ago(id.time)) + (id.reason.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextFaint,
       )
@@ -271,8 +273,8 @@ private fun IdentityCard(p: Profile.Snapshot) {
       if (thinking) {
         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Palette.Clay)
         Spacer(Modifier.width(8.dp))
-        Text("Ci penso…")
-      } else Text(if (id == null) "Crea la mia identità adesso" else "Fammi ripensare a chi sono")
+        Text(stringResource(R.string.st_thinking))
+      } else Text(if (id == null) stringResource(R.string.mem_create_identity) else stringResource(R.string.mem_rethink_identity))
     }
   }
 }
@@ -284,35 +286,37 @@ private fun ImportCard() {
   var pasted by rememberSaveable { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
+  // Successful imports start with "Done"/"Fatto"/... (see import_done).
+  val ctxDone = stringResource(R.string.done_short).trimEnd('.')
   Panel {
     Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        Text("Porta qui la memoria di un'altra AI", style = MaterialTheme.typography.titleSmall)
-        Text("ChatGPT, Gemini, Copilot… in due minuti mi racconta tutto di te", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+        Text(stringResource(R.string.imp_title), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.imp_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
       }
       Icon(Icons.Outlined.ExpandMore, null, Modifier.rotate(if (open) 180f else 0f), tint = Palette.TextDim)
     }
     if (open) {
       Spacer(Modifier.height(14.dp))
-      Step(1, "Copia il prompt e incollalo nell'altra AI (meglio in una chat dove ha accesso alla sua memoria).")
+      Step(1, stringResource(R.string.imp_step1))
       Spacer(Modifier.height(8.dp))
       Button(onClick = {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Prompt memoria", dev.martucc.raybanclaude.Assistant.importPrompt))
-        Toast.makeText(ctx, "Prompt copiato", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, ctx.getString(R.string.imp_copied), Toast.LENGTH_SHORT).show()
       }) {
         Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Copia il prompt")
+        Text(stringResource(R.string.imp_copy))
       }
       Spacer(Modifier.height(14.dp))
-      Step(2, "Copia tutta la sua risposta e incollala qui sotto.")
+      Step(2, stringResource(R.string.imp_step2))
       Spacer(Modifier.height(8.dp))
       OutlinedTextField(
           pasted,
           { pasted = it },
           Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp),
-          placeholder = { Text("Incolla qui la risposta…") },
+          placeholder = { Text(stringResource(R.string.imp_paste)) },
       )
       Spacer(Modifier.height(10.dp))
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -324,10 +328,10 @@ private fun ImportCard() {
               dev.martucc.raybanclaude.Assistant.importMemory(pasted) { msg ->
                 busy = false
                 result = msg
-                if (msg.startsWith("Fatto")) pasted = ""
+                if (msg.startsWith(ctxDone)) pasted = ""
               }
             },
-        ) { Text(if (busy) "Leggo e imparo…" else "Importa") }
+        ) { Text(if (busy) stringResource(R.string.imp_busy) else stringResource(R.string.action_import)) }
         if (busy) {
           Spacer(Modifier.width(12.dp))
           CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Palette.Clay)
@@ -335,7 +339,7 @@ private fun ImportCard() {
       }
       result?.let {
         Spacer(Modifier.height(10.dp))
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = if (it.startsWith("Fatto")) Palette.Good else Palette.TextDim)
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = if (it.startsWith(ctxDone)) Palette.Good else Palette.TextDim)
       }
     }
   }
@@ -360,7 +364,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
       Modifier.fillMaxWidth(),
       singleLine = true,
       leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Palette.TextFaint) },
-      placeholder = { Text("Cerca nei ricordi") },
+      placeholder = { Text(stringResource(R.string.mem_search)) },
       shape = RoundedCornerShape(50),
   )
 }
@@ -370,7 +374,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 private fun CategoryChips(p: Profile.Snapshot, selected: String?, onSelect: (String?) -> Unit) {
   val counts = p.facts.groupingBy { it.category }.eachCount()
   FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Chip("Tutto · ${p.facts.size}", selected == null, Palette.Clay) { onSelect(null) }
+    Chip(stringResource(R.string.mem_all, p.facts.size), selected == null, Palette.Clay) { onSelect(null) }
     Profile.CATEGORIES.forEach { c ->
       val n = counts[c.id] ?: 0
       if (n > 0) Chip("${c.label} · $n", selected == c.id, catColor(c.id)) { onSelect(if (selected == c.id) null else c.id) }
@@ -410,7 +414,7 @@ private fun FactRow(f: Profile.Fact, onEdit: () -> Unit) {
       Text(f.text, style = MaterialTheme.typography.bodyMedium)
       Spacer(Modifier.height(3.dp))
       Text(
-          "${Profile.label(f.category)} · ${f.source} · ${Profile.ago(f.time)}",
+          "${Profile.label(f.category)} · ${sourceLabel(f.source)} · ${Profile.ago(f.time)}",
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextFaint,
       )
@@ -418,7 +422,7 @@ private fun FactRow(f: Profile.Fact, onEdit: () -> Unit) {
     IconButton(onClick = { dev.martucc.raybanclaude.Assistant.profile.togglePin(f.id) }) {
       Icon(
           if (f.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-          contentDescription = if (f.pinned) "Togli dai fissati" else "Fissa",
+          contentDescription = if (f.pinned) stringResource(R.string.mem_unpin) else stringResource(R.string.mem_pin),
           tint = if (f.pinned) color else Palette.TextFaint,
           modifier = Modifier.size(18.dp),
       )
@@ -429,7 +433,7 @@ private fun FactRow(f: Profile.Fact, onEdit: () -> Unit) {
 @Composable
 private fun Diary(entries: List<Profile.DiaryEntry>) {
   var all by rememberSaveable { mutableStateOf(false) }
-  val df = remember { SimpleDateFormat("EEE d MMM · HH:mm", Locale.ITALIAN) }
+  val df = remember { SimpleDateFormat("EEE d MMM · HH:mm", dev.martucc.raybanclaude.Lang.locale) }
   val shown = entries.asReversed().let { if (all) it else it.take(8) }
   Panel {
     shown.forEachIndexed { i, e ->
@@ -450,7 +454,7 @@ private fun Diary(entries: List<Profile.DiaryEntry>) {
       }
     }
     if (entries.size > 8) {
-      TextButton(onClick = { all = !all }) { Text(if (all) "Mostra meno" else "Mostra tutto (${entries.size})") }
+      TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.show_less) else stringResource(R.string.show_all, entries.size)) }
     }
   }
 }
@@ -458,12 +462,12 @@ private fun Diary(entries: List<Profile.DiaryEntry>) {
 @Composable
 private fun IdentityHistory(versions: List<Profile.Identity>) {
   var open by rememberSaveable { mutableStateOf(false) }
-  val df = remember { SimpleDateFormat("d MMMM yyyy", Locale.ITALIAN) }
+  val df = remember { SimpleDateFormat("d MMMM yyyy", dev.martucc.raybanclaude.Lang.locale) }
   Panel {
     Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        Text("Come sono cambiato", style = MaterialTheme.typography.titleSmall)
-        Text("${versions.size} versioni di me", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+        Text(stringResource(R.string.mem_how_changed), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.mem_versions, versions.size), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
       }
       Icon(Icons.Outlined.ExpandMore, null, Modifier.rotate(if (open) 180f else 0f), tint = Palette.TextDim)
     }
@@ -503,14 +507,25 @@ private fun FactDialog(
           }
         }
       },
-      confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSave(text, cat) }) { Text("Salva") } },
+      confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSave(text, cat) }) { Text(stringResource(R.string.action_save)) } },
       dismissButton = {
         Row {
           if (onDelete != null) {
-            IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, "Elimina", tint = Palette.Bad) }
+            IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.action_delete), tint = Palette.Bad) }
           }
-          TextButton(onClick = onDismiss) { Text("Annulla") }
+          TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
       },
   )
 }
+
+/** Where a memory came from, as stored ("conversazione", "import", ...), in the app's language. */
+@Composable
+private fun sourceLabel(source: String): String =
+    when (source) {
+      "conversazione" -> stringResource(R.string.src_conversation)
+      "import" -> stringResource(R.string.src_import)
+      "scritto da te" -> stringResource(R.string.src_written)
+      "detto da lui" -> stringResource(R.string.src_said)
+      else -> source
+    }

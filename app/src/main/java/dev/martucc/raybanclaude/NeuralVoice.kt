@@ -42,7 +42,10 @@ class NeuralVoice(context: Context) {
       val archive: String = "vits-piper-$id",
       val kokoro: Boolean = false,
       val sid: Int = 0,
-      val note: String = "",
+      /** Short description shown in Settings (string resource). */
+      val note: Int = R.string.voice_note_piper,
+      /** Language of the voice (two-letter code, see [Lang]). */
+      val lang: String = id.take(2),
   )
 
   private val ctx = context.applicationContext
@@ -53,7 +56,7 @@ class NeuralVoice(context: Context) {
   @Volatile private var track: AudioTrack? = null
   @Volatile private var stopRequested = false
 
-  private fun model(id: String) = VOICES.firstOrNull { it.id == id } ?: VOICES.first()
+  private fun model(id: String) = VOICES.firstOrNull { it.id == id } ?: forCurrentLanguage().first()
 
   private fun okMarker(v: VoiceModel) =
       if (v.kokoro) File(dir(v), ".ok") else File(dir(v), "${v.id}.onnx.ok")
@@ -264,13 +267,36 @@ class NeuralVoice(context: Context) {
     private const val BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
     val VOICES =
         listOf(
-            VoiceModel("kokoro-sara", "Sara", 126, KOKORO, kokoro = true, sid = 35, note = "Kokoro, piu' naturale"),
-            VoiceModel("kokoro-nicola", "Nicola", 126, KOKORO, kokoro = true, sid = 36, note = "Kokoro, voce maschile"),
-            VoiceModel("it_IT-paola-medium", "Paola", 65, note = "Piper, piu' leggera"),
-            VoiceModel("it_IT-riccardo-x_low", "Riccardo", 26, note = "Piper, base"),
+            // English
+            VoiceModel("en_US-lessac-medium", "Lessac", 64, note = R.string.voice_note_piper),
+            VoiceModel("en_US-amy-low", "Amy", 63, note = R.string.voice_note_piper_basic),
+            // Italiano
+            VoiceModel("kokoro-sara", "Sara", 126, KOKORO, kokoro = true, sid = 35, note = R.string.voice_note_kokoro, lang = "it"),
+            VoiceModel("kokoro-nicola", "Nicola", 126, KOKORO, kokoro = true, sid = 36, note = R.string.voice_note_kokoro_male, lang = "it"),
+            VoiceModel("it_IT-paola-medium", "Paola", 65, note = R.string.voice_note_piper_light),
+            VoiceModel("it_IT-riccardo-x_low", "Riccardo", 26, note = R.string.voice_note_piper_basic),
+            // Español
+            VoiceModel("es_ES-davefx-medium", "Dave", 64, note = R.string.voice_note_piper_male),
+            // Français
+            VoiceModel("fr_FR-siwis-medium", "Siwis", 64, note = R.string.voice_note_piper),
+            // Deutsch
+            VoiceModel("de_DE-thorsten-medium", "Thorsten", 64, note = R.string.voice_note_piper_male),
+            // Português
+            VoiceModel("pt_BR-faber-medium", "Faber (BR)", 64, note = R.string.voice_note_piper_male),
         )
     private const val KOKORO = "kokoro-int8-multi-lang-v1_0"
+    /** Old default (Italian), still the stored value for existing installs. */
     const val DEFAULT = "it_IT-paola-medium"
+
+    /** Voices for the app's current language. */
+    fun forCurrentLanguage(): List<VoiceModel> = VOICES.filter { it.lang == Lang.code }.ifEmpty { VOICES.filter { it.lang == "en" } }
+
+    /** The chosen voice if it speaks the app's language, otherwise that language's first voice. */
+    fun forLanguage(chosen: String): String {
+      val v = VOICES.firstOrNull { it.id == chosen }
+      if (v != null && v.lang == Lang.code) return v.id
+      return forCurrentLanguage().first().id
+    }
 
     init {
       Log.d(TAG, "Piper voices: ${VOICES.size}")

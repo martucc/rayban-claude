@@ -125,10 +125,10 @@ class Listener(private val context: Context) {
   private var recognizer: SpeechRecognizer? = null
 
   /** Ascolta una frase. Restituisce il testo, oppure null se non ha sentito niente. */
-  suspend fun listenOnce(language: String = "it-IT", onPartial: (String) -> Unit = {}): String? =
+  suspend fun listenOnce(language: String = Lang.speechTag, onPartial: (String) -> Unit = {}): String? =
       withContext(Dispatchers.Main) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-          throw IllegalStateException("Riconoscimento vocale non disponibile sul telefono")
+          throw IllegalStateException(Lang.str(R.string.err_no_stt))
         }
         val sr = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         suspendCancellableCoroutine { cont ->
@@ -222,7 +222,7 @@ class Speaker(context: Context, private val store: SecureStore) {
             appContext,
             { status ->
               if (status == TextToSpeech.SUCCESS) {
-                tts.language = Locale.ITALIAN
+                tts.language = Lang.locale
                 ready = true
                 applyAndroidVoice()
               }
@@ -231,12 +231,12 @@ class Speaker(context: Context, private val store: SecureStore) {
         )
   }
 
-  /** Voci italiane installate sul telefono: (nome tecnico, etichetta). */
-  fun italianVoices(): List<Pair<String, String>> {
+  /** Voices installed on the phone for the app's language: (technical name, label). */
+  fun languageVoices(): List<Pair<String, String>> {
     if (!ready) return emptyList()
     return runCatching {
           tts.voices
-              .filter { it.locale.language == "it" }
+              .filter { it.locale.language == Lang.code }
               .filter { Voice.QUALITY_NORMAL <= it.quality }
               .sortedWith(
                   compareByDescending<Voice> { it.isNetworkConnectionRequired }
@@ -244,7 +244,7 @@ class Speaker(context: Context, private val store: SecureStore) {
                       .thenBy { it.name }
               )
               .mapIndexed { i, v ->
-                val code = v.name.substringAfter("it-it-x-", v.name).substringBefore("-").uppercase()
+                val code = v.name.substringAfter("-x-", v.name).substringBefore("-").uppercase()
                 val net = if (v.isNetworkConnectionRequired) "online" else "offline"
                 v.name to "${code.take(4)} · $net"
               }
@@ -278,8 +278,9 @@ class Speaker(context: Context, private val store: SecureStore) {
       if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
       Log.w(TAG, "Cartesia fallita, uso un'altra voce", ok.exceptionOrNull())
     }
-    if (engine != SecureStore.ENGINE_ANDROID && engine != SecureStore.ENGINE_CARTESIA && neural.isDownloaded(store.piperVoice)) {
-      val ok = runCatching { neural.speak(store.piperVoice, Pronuncia.forEspeak(text), attributes(overCall)) }
+    if (engine != SecureStore.ENGINE_ANDROID && engine != SecureStore.ENGINE_CARTESIA && neural.isDownloaded(NeuralVoice.forLanguage(store.piperVoice))) {
+      val spoken = if (Lang.isItalian) Pronuncia.forEspeak(text) else text
+      val ok = runCatching { neural.speak(NeuralVoice.forLanguage(store.piperVoice), spoken, attributes(overCall)) }
       if (ok.isSuccess) return
       if (ok.exceptionOrNull() is kotlinx.coroutines.CancellationException) throw ok.exceptionOrNull()!!
       Log.w(TAG, "Voce neurale fallita, uso la voce Android", ok.exceptionOrNull())
@@ -309,7 +310,7 @@ class Speaker(context: Context, private val store: SecureStore) {
                 .put("model_id", CARTESIA_MODEL)
                 .put("transcript", text)
                 .put("voice", JSONObject().put("mode", "id").put("id", voiceId))
-                .put("language", "it")
+                .put("language", Lang.code)
                 .put(
                     "output_format",
                     JSONObject().put("container", "raw").put("encoding", "pcm_s16le").put("sample_rate", CARTESIA_RATE),
@@ -385,7 +386,7 @@ class Speaker(context: Context, private val store: SecureStore) {
         var after: String? = null
         repeat(5) {
           val url =
-              "https://api.cartesia.ai/voices?language=it&limit=100" + (after?.let { "&starting_after=$it" } ?: "")
+              "https://api.cartesia.ai/voices?language=${Lang.code}&limit=100" + (after?.let { "&starting_after=$it" } ?: "")
           val req =
               Request.Builder()
                   .url(url)
@@ -415,7 +416,7 @@ class Speaker(context: Context, private val store: SecureStore) {
           JSONObject()
               .put("text", text)
               .put("model_id", ELEVEN_MODEL)
-              .put("language_code", "it")
+              .put("language_code", Lang.code)
               .toString()
               .toRequestBody("application/json".toMediaType())
       val req =

@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -42,19 +44,19 @@ private fun extras(context: Context): List<Extra> =
 
 private fun extrasUnsafe(context: Context): List<Extra> =
     listOf(
-        Extra("Accesso alle notifiche", "Per leggerti i messaggi e rispondere a voce", NotificationWatcher.isEnabled(context)) {
+        Extra(context.getString(R.string.extra_notif_title), context.getString(R.string.extra_notif_why), NotificationWatcher.isEnabled(context)) {
           Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         },
         Extra(
-            "Mostra sopra le altre app",
-            "Per aprire Maps, Spotify e la sveglia col telefono in tasca",
+            context.getString(R.string.extra_overlay_title),
+            context.getString(R.string.extra_overlay_why),
             Settings.canDrawOverlays(context),
         ) {
           Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${it.packageName}"))
         },
         Extra(
-            "Non disturbare",
-            "Per attivarlo e disattivarlo a voce",
+            context.getString(R.string.extra_dnd_title),
+            context.getString(R.string.extra_dnd_why),
             context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
         ) {
           Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
@@ -87,7 +89,7 @@ fun ExtrasCard(showAll: Boolean = false) {
   if (visible.isEmpty()) return
   Panel(highlight = !showAll, padding = 14.dp) {
     if (!showAll) {
-      Text("Da attivare una volta", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.extra_header), style = MaterialTheme.typography.titleSmall)
       Spacer(Modifier.size(4.dp))
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -106,7 +108,7 @@ fun ExtrasCard(showAll: Boolean = false) {
                 runCatching { context.startActivity(e.intent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
               }
           ) {
-            Text(if (e.granted) "Apri" else "Attiva")
+            Text(if (e.granted) stringResource(R.string.action_open) else stringResource(R.string.action_enable))
           }
         }
       }

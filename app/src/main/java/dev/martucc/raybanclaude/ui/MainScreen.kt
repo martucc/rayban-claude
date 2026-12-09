@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,14 +33,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.martucc.raybanclaude.Assistant
 
-private data class Tab(val label: String, val icon: ImageVector)
+private data class Tab(val label: Int, val icon: ImageVector)
 
 private val TABS =
     listOf(
-        Tab("Parla", Icons.Outlined.GraphicEq),
-        Tab("Memoria", Icons.Outlined.AutoAwesome),
-        Tab("Cosa so fare", Icons.AutoMirrored.Outlined.MenuBook),
-        Tab("Impostazioni", Icons.Outlined.Settings),
+        Tab(R.string.tab_talk, Icons.Outlined.GraphicEq),
+        Tab(R.string.tab_memory, Icons.Outlined.AutoAwesome),
+        Tab(R.string.tab_guide, Icons.AutoMirrored.Outlined.MenuBook),
+        Tab(R.string.tab_settings, Icons.Outlined.Settings),
     )
 
 @Composable
@@ -71,8 +73,8 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = tab == i,
                     onClick = { tab = i },
-                    icon = { Icon(t.icon, contentDescription = t.label) },
-                    label = { Text(t.label) },
+                    icon = { Icon(t.icon, contentDescription = stringResource(t.label)) },
+                    label = { Text(stringResource(t.label)) },
                     colors =
                         NavigationBarItemDefaults.colors(
                             selectedIconColor = Palette.Clay,
