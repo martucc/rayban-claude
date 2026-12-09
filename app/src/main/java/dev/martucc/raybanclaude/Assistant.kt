@@ -66,6 +66,7 @@ object Assistant {
       val musicWake: String = SecureStore.MUSIC_WAKE_PHONE,
       val chimeStyle: String = Chime.DEFAULT,
       val wakeSensitivity: String = "normale",
+      val idleListen: String = "tocco",
       val metaSpeech: Boolean = false,
       val hasCartesiaKey: Boolean = false,
       val cartesiaVoiceName: String? = null,
@@ -239,6 +240,7 @@ object Assistant {
             musicWake = store.musicWake,
             chimeStyle = store.chimeStyle,
             wakeSensitivity = store.wakeSensitivity,
+            idleListen = store.idleListen,
             metaSpeech = store.metaSpeech,
             hasCartesiaKey = store.cartesiaKey != null,
             cartesiaVoiceName = store.cartesiaVoiceName,
@@ -304,6 +306,21 @@ object Assistant {
     store.piperVoice = piperVoice
     refreshSettings()
     prepareVoice()
+  }
+
+  fun setIdleListen(mode: String) {
+    store.idleListen = mode
+    refreshSettings()
+  }
+
+  /**
+   * Tocco sul touchpad degli occhiali (tasto play/pausa Bluetooth) arrivato a noi: se non suona
+   * musica ci chiama. Con la musica in corso i tocchi restano al lettore musicale.
+   */
+  fun onHeadsetTap(): Boolean {
+    if (!initialized || device.musicActive) return false
+    toggleTalk()
+    return true
   }
 
   fun setWakeSensitivity(level: String) {
@@ -518,10 +535,17 @@ object Assistant {
                 setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (ascolto tramite Meta)")
                 waitFor(null, phoneMic = false, viaMeta = true) { device.musicActive }
               }
-              !music -> {
+              !music && store.idleListen == "sempre" -> {
                 router.routeToGlasses()
                 setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\"")
-                waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { device.musicActive }
+                waitFor(WakeWordDetector.scoInput(appContext), phoneMic = false) { device.musicActive || store.idleListen != "sempre" }
+              }
+              !music -> {
+                // Niente canale "chiamata" mentre aspetto: gli occhiali restano liberi per foto,
+                // video e "Hey Meta". Mi chiami toccando gli occhiali o con "Hey Claude" vicino al telefono.
+                router.release()
+                setPhase(Phase.WAITING_WAKE, "Tocca gli occhiali o di' \"Hey Claude\"")
+                waitFor(WakeWordDetector.builtinMic(appContext), phoneMic = true) { device.musicActive || store.idleListen != "tocco" }
               }
               store.musicWake == SecureStore.MUSIC_WAKE_PHONE -> {
                 // Il canale "chiamata" verso gli occhiali rovinerebbe la musica: ascolto dal telefono.
