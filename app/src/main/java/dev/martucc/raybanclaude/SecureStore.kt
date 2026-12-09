@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Impostazioni dell'app. La chiave API Anthropic e' cifrata con AES-256-GCM usando una chiave
- * generata nell'Android Keystore (hardware-backed sull'S26), quindi non esce mai in chiaro dal
+ * generata nell'Android Keystore (hardware-backed sui telefoni recenti), quindi non esce mai in chiaro dal
  * telefono e non finisce nei backup (allowBackup=false).
  */
 class SecureStore(context: Context) {

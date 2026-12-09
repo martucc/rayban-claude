@@ -116,7 +116,7 @@ class AssistantService : Service() {
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
         NotificationChannel(CHANNEL, "Hey Claude", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Ascolto della parola di attivazione"
+          description = Lang.str(R.string.notif_channel_wake_desc)
         }
     )
     val open =
@@ -135,11 +135,11 @@ class AssistantService : Service() {
         )
     return NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_stat_glasses)
-        .setContentTitle("Claude ti ascolta")
-        .setContentText("Di' \"Hey Claude\" per parlare")
+        .setContentTitle(Lang.str(R.string.notif_wake_title))
+        .setContentText(Lang.str(R.string.notif_wake_text))
         .setOngoing(true)
         .setContentIntent(open)
-        .addAction(0, "Ferma", stop)
+        .addAction(0, Lang.str(R.string.action_stop), stop)
         .build()
   }
 

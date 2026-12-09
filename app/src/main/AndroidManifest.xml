@@ -89,6 +89,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.RayBanClaude">
 
@@ -163,7 +164,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Parcheggio mandato da Martucc Drive 2 (il mittente viene verificato nel codice) -->
+        <!-- Parcheggio mandato da un'app di guida compatibile, opzionale (il mittente viene verificato nel codice) -->
         <receiver
             android:name=".ParkingReceiver"
             android:exported="true">

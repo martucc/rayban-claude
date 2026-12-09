@@ -106,7 +106,7 @@ class Reminders(context: Context) {
       val nm = ctx.getSystemService(NotificationManager::class.java)
       if (nm.getNotificationChannel(CHANNEL) != null) return
       nm.createNotificationChannel(
-          NotificationChannel(CHANNEL, "Timer e promemoria", NotificationManager.IMPORTANCE_HIGH).apply {
+          NotificationChannel(CHANNEL, Lang.str(R.string.notif_channel_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
@@ -122,7 +122,7 @@ class Reminders(context: Context) {
 class ReminderReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getIntExtra("id", 0)
-    val text = intent.getStringExtra("text") ?: "Promemoria"
+    val text = intent.getStringExtra("text") ?: Lang.str(R.string.notif_reminder)
     val timer = intent.getBooleanExtra("timer", false)
     Reminders(context).remove(id)
     Reminders.ensureChannel(context)
@@ -136,7 +136,7 @@ class ReminderReceiver : BroadcastReceiver() {
     val n =
         NotificationCompat.Builder(context, Reminders.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_glasses)
-            .setContentTitle(if (timer) "Timer finito" else "Promemoria")
+            .setContentTitle(if (timer) Lang.str(R.string.notif_timer_done) else Lang.str(R.string.notif_reminder))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(if (timer) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
@@ -144,7 +144,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentIntent(open)
             .build()
     runCatching { context.getSystemService(NotificationManager::class.java).notify(id, n) }
-    val spoken = if (timer) "Ehi, il timer \"$text\" e' finito." else "Promemoria: $text."
+    val spoken = if (timer) Lang.str(R.string.say_timer_done, text) else Lang.str(R.string.say_reminder, text)
     // Lo dice negli occhiali (se collegati). Il processo resta vivo grazie al servizio "Hey Claude".
     runCatching {
       Assistant.init(context)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Integrazione opzionale: lo strumento "palestra" compare solo se questa app e' installata.
  * Ponte in sola lettura con Martucc Gym (com.martucc.gym): usa gli stessi strumenti di lettura del coach dell'app
  * (seduta di oggi, scheda, sedute, record, bilancio, salute, profilo, resoconto) piu' la dieta.
  * Martucc Gym risponde solo a questa app e solo con la firma vista la prima volta.

@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -46,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +71,7 @@ import dev.martucc.raybanclaude.SecureStore
 import java.util.Calendar
 
 private val SUGGESTIONS =
-    listOf("Buongiorno", "Cosa ho davanti?", "Dove ho parcheggiato?", "Cosa ho domani?", "Ho messaggi?")
+    listOf(R.string.sugg_morning, R.string.sugg_look, R.string.sugg_parking, R.string.sugg_tomorrow, R.string.sugg_messages)
 
 @Composable
 fun HomeScreen(
@@ -94,12 +98,12 @@ fun HomeScreen(
       }
       when {
         !ui.hasApiKey ->
-            ActionBanner("Manca la chiave API di Anthropic", "Mettila nelle impostazioni e sono pronto.", "Apri", onOpenSettings)
+            ActionBanner(stringResource(R.string.home_no_key), stringResource(R.string.home_no_key_sub), stringResource(R.string.action_open), onOpenSettings)
         glasses.registration != RegistrationState.REGISTERED && glasses.registration != RegistrationState.REGISTERING ->
             ActionBanner(
-                "Occhiali non collegati",
-                "Funziono anche col telefono, ma con gli occhiali è un'altra storia.",
-                "Collega",
+                stringResource(R.string.home_glasses_not_linked),
+                stringResource(R.string.home_glasses_not_linked_sub),
+                stringResource(R.string.action_connect),
                 onRegister,
             )
         else -> ExtrasCard()
@@ -133,18 +137,18 @@ private fun Header(ui: Assistant.UiState, glasses: GlassesManager.State) {
         val glassesOk = glasses.registration == RegistrationState.REGISTERED && glasses.hasDevice
         StatusChip(
             when {
-              glassesOk -> "Occhiali pronti"
-              glasses.registration == RegistrationState.REGISTERED -> "Occhiali spenti"
-              else -> "Occhiali scollegati"
+              glassesOk -> stringResource(R.string.chip_glasses_ready)
+              glasses.registration == RegistrationState.REGISTERED -> stringResource(R.string.chip_glasses_off)
+              else -> stringResource(R.string.chip_glasses_unlinked)
             },
             if (glassesOk) Palette.Good else Palette.Warn,
         )
-        StatusChip(if (ui.wakeEnabled) "Hey Claude" else "Hey Claude spento", if (ui.wakeEnabled) Palette.Good else Palette.TextFaint)
+        StatusChip(if (ui.wakeEnabled) "Hey Claude" else stringResource(R.string.chip_wake_off), if (ui.wakeEnabled) Palette.Good else Palette.TextFaint)
         StatusChip(
             when {
-              ui.voiceEngine == SecureStore.ENGINE_PIPER && ui.piperReady -> "Voce naturale"
-              ui.voiceEngine == SecureStore.ENGINE_ELEVEN -> "Voce ElevenLabs"
-              else -> "Voce Android"
+              ui.voiceEngine == SecureStore.ENGINE_PIPER && ui.piperReady -> stringResource(R.string.chip_voice_natural)
+              ui.voiceEngine == SecureStore.ENGINE_ELEVEN -> stringResource(R.string.chip_voice_eleven)
+              else -> stringResource(R.string.chip_voice_android)
             },
             Palette.Amber,
         )
@@ -152,7 +156,7 @@ private fun Header(ui: Assistant.UiState, glasses: GlassesManager.State) {
     }
     if (ui.history.isNotEmpty()) {
       IconButton(onClick = Assistant::newConversation) {
-        Icon(Icons.Default.Refresh, contentDescription = "Nuova conversazione", tint = Palette.TextDim)
+        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_new_conversation), tint = Palette.TextDim)
       }
     }
   }
@@ -184,7 +188,7 @@ private fun ErrorBanner(text: String, onDismiss: () -> Unit) {
       verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Palette.Text)
-    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = Palette.TextDim) }
+    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), tint = Palette.TextDim) }
   }
 }
 
@@ -204,7 +208,7 @@ private fun ActionBanner(title: String, body: String, action: String, onAction: 
 @Composable
 private fun VoiceDownloadBanner(pct: Int) {
   Panel(padding = 14.dp) {
-    Text("Scarico la voce naturale… $pct%", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+    Text(stringResource(R.string.home_voice_download, pct), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
     Spacer(Modifier.height(8.dp))
     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Bg)) {
       Box(Modifier.fillMaxWidth(pct / 100f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Clay))
@@ -212,13 +216,15 @@ private fun VoiceDownloadBanner(pct: Int) {
   }
 }
 
-private fun greeting(): String {
+/** Greets by name only once Claude has learned it in conversation; until then, anonymous. */
+@Composable
+private fun greeting(name: String?): String {
   val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
   return when (h) {
-    in 5..12 -> "Buongiorno, Martucc"
-    in 13..17 -> "Buon pomeriggio, Martucc"
-    in 18..22 -> "Buonasera, Martucc"
-    else -> "Ancora sveglio, Martucc?"
+    in 5..12 -> if (name != null) stringResource(R.string.greet_morning_name, name) else stringResource(R.string.greet_morning)
+    in 13..17 -> if (name != null) stringResource(R.string.greet_afternoon_name, name) else stringResource(R.string.greet_afternoon)
+    in 18..22 -> if (name != null) stringResource(R.string.greet_evening_name, name) else stringResource(R.string.greet_evening)
+    else -> if (name != null) stringResource(R.string.greet_night_name, name) else stringResource(R.string.greet_night)
   }
 }
 
@@ -231,12 +237,16 @@ private fun EmptyState(ui: Assistant.UiState) {
   ) {
     Orb(ui.phase, size = 220.dp, onClick = Assistant::toggleTalk)
     Spacer(Modifier.height(8.dp))
-    Text(greeting(), style = MaterialTheme.typography.headlineSmall)
+    // Nei test di anteprima Assistant non e' inizializzato: niente nome.
+    val profileState = remember { runCatching { Assistant.profile.state }.getOrNull() }
+    val name = profileState?.collectAsState()?.value?.userName?.ifBlank { null }
+    Text(greeting(name), style = MaterialTheme.typography.headlineSmall)
     Spacer(Modifier.height(6.dp))
     StatusLine(ui)
     Spacer(Modifier.height(20.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      SUGGESTIONS.forEach { s ->
+      SUGGESTIONS.forEach { id ->
+        val s = stringResource(id)
         Text(
             s,
             Modifier.clip(RoundedCornerShape(50))
@@ -257,7 +267,7 @@ private fun StatusLine(ui: Assistant.UiState) {
   val text =
       when {
         ui.partial.isNotEmpty() -> "“${ui.partial}”"
-        ui.phase == Phase.IDLE -> if (ui.wakeEnabled) ui.status else "Tocca la sfera o di' \"Hey Claude\""
+        ui.phase == Phase.IDLE -> if (ui.wakeEnabled) ui.status else stringResource(R.string.home_tap_or_say)
         else -> ui.status
       }
   AnimatedContent(text, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { t ->
@@ -298,7 +308,7 @@ private fun ExchangeItem(ex: Assistant.Exchange) {
     ex.photo?.let { bmp ->
       Image(
           bitmap = bmp.asImageBitmap(),
-          contentDescription = "Foto dagli occhiali",
+          contentDescription = stringResource(R.string.cd_glasses_photo),
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(18.dp)),
       )
@@ -342,7 +352,7 @@ private fun BottomControls(ui: Assistant.UiState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-        if (typed.isEmpty()) Text("Scrivi a Claude…", color = Palette.TextFaint, style = MaterialTheme.typography.bodyMedium)
+        if (typed.isEmpty()) Text(stringResource(R.string.home_type_hint), color = Palette.TextFaint, style = MaterialTheme.typography.bodyMedium)
         BasicTextField(
             value = typed,
             onValueChange = { typed = it },
@@ -357,7 +367,7 @@ private fun BottomControls(ui: Assistant.UiState) {
       IconButton(onClick = send, enabled = typed.isNotBlank()) {
         Icon(
             Icons.AutoMirrored.Filled.Send,
-            contentDescription = "Invia",
+            contentDescription = stringResource(R.string.cd_send),
             tint = if (typed.isNotBlank()) Palette.Clay else Palette.TextFaint,
         )
       }

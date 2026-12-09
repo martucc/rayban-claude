@@ -1,5 +1,6 @@
 package dev.martucc.raybanclaude.tools
 
+import dev.martucc.raybanclaude.R
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,7 +26,7 @@ interface VoiceUi {
   suspend fun say(text: String)
 
   /** Ascolta una frase (null se silenzio o timeout). */
-  suspend fun listen(timeoutMs: Long, language: String = "it-IT"): String?
+  suspend fun listen(timeoutMs: Long, language: String = dev.martucc.raybanclaude.Lang.speechTag): String?
 
   /** Foto JPEG dagli occhiali, o null. */
   suspend fun look(): ByteArray?
@@ -83,8 +84,9 @@ class Toolbox(
           weather,
           news,
           health,
-          gym,
-      )
+      ) +
+          // Integrazione opzionale: compare solo se l'app di palestra compatibile e' installata.
+          listOfNotNull(gym.takeIf { gymApp.installed })
 
   // ---------------------------------------------------------------- Meteo e notizie
 
@@ -153,9 +155,9 @@ class Toolbox(
   private suspend fun callWithCountdown(name: String): String {
     if (!phone.canCall()) return "Permessi rubrica/telefono non concessi: digli di aprire l'app e consentirli."
     val contact = phone.findContact(name) ?: return "Nessun contatto trovato per \"$name\"."
-    voice.say("Chiamo ${contact.name}.")
+    voice.say(dev.martucc.raybanclaude.Lang.str(R.string.say_calling, contact.name))
     val heard = voice.listen(CALL_COUNTDOWN_MS)
-    if (heard != null && words(heard).any { it in CANCEL_WORDS }) {
+    if (heard != null && words(heard).any { it in dev.martucc.raybanclaude.Phrases.cancel }) {
       return "L'utente ha detto \"annulla\": ${contact.name} era il contatto sbagliato. Chiedigli chi intendeva."
     }
     voice.callStarted()
@@ -179,8 +181,10 @@ class Toolbox(
         val app = a.str("app") ?: "whatsapp"
         if (!phone.canCall()) return@AgentTool fail("Permesso rubrica non concesso.")
         val contact = phone.findContact(who) ?: return@AgentTool fail("Nessun contatto trovato per \"$who\".")
-        val via = if (app == "sms") "un SMS" else "su WhatsApp"
-        if (!confirm("Scrivo a ${contact.name} $via: $text. Lo mando?")) {
+        val prompt =
+            if (app == "sms") dev.martucc.raybanclaude.Lang.str(R.string.confirm_sms, contact.name, text)
+            else dev.martucc.raybanclaude.Lang.str(R.string.confirm_whatsapp, contact.name, text)
+        if (!confirm(prompt)) {
           return@AgentTool ok("L'utente non ha confermato: messaggio NON inviato. Chiedigli cosa cambiare.")
         }
         ok(sendMessage(contact, text, app))
@@ -247,7 +251,7 @@ class Toolbox(
             (if (who == null) all.lastOrNull()
             else all.lastOrNull { it.sender.lowercase().contains(who) || who.contains(it.sender.lowercase()) })
                 ?: return@AgentTool fail("Non trovo un messaggio a cui rispondere da quella persona.")
-        if (!confirm("Rispondo a ${target.sender}: $text. Mando?")) {
+        if (!confirm(dev.martucc.raybanclaude.Lang.str(R.string.confirm_reply, target.sender, text))) {
           return@AgentTool ok("Non confermato: risposta NON inviata.")
         }
         if (NotificationWatcher.reply(ctx, target, text)) ok("Risposta inviata a ${target.sender}.")
@@ -314,7 +318,7 @@ class Toolbox(
       AgentTool(
           "parcheggio",
           "Salva dove ha parcheggiato la macchina (posizione attuale, con nota e foto opzionali) " +
-              "oppure dice dove si trova l'ultimo parcheggio (anche quello registrato da Martucc Drive).",
+              "oppure dice dove si trova l'ultimo parcheggio (anche quello mandato da un'app di guida compatibile, se ne usa una).",
           listOf(
               str("azione", "salva o dove", required = true, enum = listOf("salva", "dove")),
               str("nota", "Dettagli utili: piano, colonna, via"),
@@ -334,7 +338,7 @@ class Toolbox(
           val here = location.current()
           val dist =
               here?.let { LocationHelper.spokenDistance(LocationHelper.distanceM(it.lat, it.lon, p.lat, p.lon)) }
-          val source = if (p.source == "martucc-drive") "registrato da Martucc Drive" else "salvato a voce"
+          val source = if (p.source == "martucc-drive") "registrato in automatico dall'app di guida" else "salvato a voce"
           ok(
               "Ultimo parcheggio ($source) ${ago(p.time)}: $where" +
                   (dist?.let { ", $it da qui" } ?: "") +
@@ -548,7 +552,7 @@ class Toolbox(
   private val health =
       AgentTool(
           "salute",
-          "Legge i dati di salute di Martucc da Health Connect (Samsung Health, orologio, bilancia, app " +
+          "Legge i dati di salute dell'utente da Health Connect (Samsung Health, orologio, bilancia, app " +
               "di allenamento): passi, distanza, calorie, battito e battito a riposo, HRV, sonno con fasi, " +
               "allenamenti, peso e grasso, pressione, ossigeno, respirazione, temperatura, glicemia, VO2 max, " +
               "acqua, alimentazione. Usalo per qualsiasi domanda su salute, forma, sonno o attivita'. " +
@@ -571,14 +575,14 @@ class Toolbox(
         runCatching { ok(healthData.report(types, if (from.isAfter(to)) to else from, to)) }.getOrElse { fail("Errore leggendo Health Connect: ${it.message}") }
       }
 
-  // ---------------------------------------------------------------- Martucc Gym
+  // ---------------------------------------------------------------- Palestra (opzionale)
 
   private val gymApp by lazy { dev.martucc.raybanclaude.MartuccGym(ctx) }
 
   private val gym =
       AgentTool(
           "palestra",
-          "Legge i dati di Martucc Gym, l'app di palestra e dieta di Martucc (sola lettura, risponde in JSON). Strumenti:\n" +
+          "Legge i dati dell'app di palestra e dieta collegata (Martucc Gym; sola lettura, risponde in JSON). Strumenti:\n" +
               "- leggi_oggi: la seduta di oggi (giorno, esercizi, serie previste e fatte, carico e ripetizioni proposti, riposo, minuti che restano, recupero muscoli, fatica)\n" +
               "- leggi_scheda: la scheda/ciclo attivo con i giorni e gli esercizi\n" +
               "- leggi_sedute: le sedute passate; input {dal, al: AAAA-MM-GG, ultime: numero}\n" +
@@ -596,7 +600,7 @@ class Toolbox(
               str("strumento", "Quale lettura", required = true, enum = dev.martucc.raybanclaude.MartuccGym.TOOLS),
               str("input", "Parametri come oggetto JSON, es. {\"ultime\": 5}. Vuoto se non servono"),
           ),
-          status = "Guardo Martucc Gym…",
+          status = "Guardo l'app della palestra…",
       ) { a ->
         val name = a.str("strumento") ?: return@AgentTool fail("Manca lo strumento.")
         ok(gymApp.read(name, a.json("input")))
@@ -631,11 +635,12 @@ class Toolbox(
   private val profileTool =
       AgentTool(
           "profilo",
-          "La memoria a lungo termine su Martucc (chi e', persone, gusti, abitudini, preferenze). " +
+          "La memoria a lungo termine sull'utente (chi e', persone, gusti, abitudini, preferenze). " +
+              "azione=nome salva come si chiama o come vuole essere chiamato (testo = solo il nome); " +
               "azione=aggiungi salva un fatto stabile su di lui; azione=dimentica toglie i fatti che " +
               "contengono il testo indicato; azione=cerca restituisce quello che sai su un argomento.",
           listOf(
-              str("azione", "aggiungi, dimentica o cerca", required = true, enum = listOf("aggiungi", "dimentica", "cerca")),
+              str("azione", "nome, aggiungi, dimentica o cerca", required = true, enum = listOf("nome", "aggiungi", "dimentica", "cerca")),
               str("testo", "Il fatto in terza persona (es. 'E' allergico alle noci'), o le parole da cercare/togliere", required = true),
               str(
                   "categoria",
@@ -648,6 +653,11 @@ class Toolbox(
         val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
         fun matches(f: dev.martucc.raybanclaude.Profile.Fact) = words.isNotEmpty() && words.all { f.text.lowercase().contains(it) }
         when (a.str("azione")) {
+          "nome" -> {
+            val clean = dev.martucc.raybanclaude.Profile.cleanName(text) ?: return@AgentTool fail("Non sembra un nome.")
+            profile.setUserName(clean)
+            ok("Ok, $clean.")
+          }
           "dimentica" -> {
             val hits = profile.snapshot().facts.filter(::matches)
             hits.forEach { profile.deleteFact(it.id) }
@@ -754,8 +764,8 @@ class Toolbox(
       voice.say(prompt)
       val heard = voice.listen(CONFIRM_MS) ?: return false
       val w = words(heard)
-      if (w.any { it in NO_WORDS }) return false
-      if (w.any { it in YES_WORDS }) return true
+      if (w.any { it in dev.martucc.raybanclaude.Phrases.no }) return false
+      if (w.any { it in dev.martucc.raybanclaude.Phrases.yes }) return true
     }
     return false
   }
@@ -779,9 +789,6 @@ class Toolbox(
   companion object {
     private const val CALL_COUNTDOWN_MS = 3_500L
     private const val CONFIRM_MS = 6_000L
-    private val CANCEL_WORDS = setOf("annulla", "no", "aspetta", "fermo", "stop", "sbagliato")
-    private val YES_WORDS = setOf("si", "sì", "ok", "okay", "manda", "mandalo", "invia", "vai", "certo", "esatto", "perfetto", "giusto")
-    private val NO_WORDS = setOf("no", "annulla", "aspetta", "fermo", "stop", "cambia", "sbagliato")
 
     fun words(s: String): List<String> = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 

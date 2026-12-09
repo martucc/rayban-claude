@@ -23,6 +23,12 @@ import org.junit.Test
 class ScreensSnapshotTest {
   @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_6_PRO)
 
+  @org.junit.Before
+  fun setUp() {
+    // Strings resolved outside Compose (dates, categories) need a context; screenshots are in English.
+    dev.martucc.raybanclaude.Lang.init(paparazzi.context)
+  }
+
   private val glasses =
       GlassesManager.State(
           registration = RegistrationState.REGISTERED,
@@ -33,7 +39,7 @@ class ScreensSnapshotTest {
   private val pad = PaddingValues(top = 32.dp, bottom = 80.dp)
 
   private val base =
-      Assistant.UiState(hasApiKey = true, wakeEnabled = true, piperReady = true, status = "Di' \"Hey Claude\"")
+      Assistant.UiState(hasApiKey = true, wakeEnabled = true, piperReady = true, status = "Say \"Hey Claude\"")
 
   @Test
   fun homeEmpty() = shot { HomeScreen(base.copy(phase = Phase.WAITING_WAKE), glasses, pad, {}, {}) }
@@ -43,13 +49,13 @@ class ScreensSnapshotTest {
     HomeScreen(
         base.copy(
             phase = Phase.SPEAKING,
-            status = "Parlo…",
+            status = "Speaking…",
             history =
                 listOf(
-                    Assistant.Exchange("Dove ho parcheggiato?", "In via Roma 12, a circa 300 metri da qui. Ti ci porto a piedi?"),
+                    Assistant.Exchange("Where did I park?", "On Baker Street, about 300 meters from here. Want me to walk you there?"),
                     Assistant.Exchange(
-                        "Sì dai",
-                        "Fatto, Maps è partito. Sono quattro minuti, anche tu ce la puoi fare.",
+                        "Sure",
+                        "Done, Maps is on. Four minutes, even you can make it.",
                     ),
                 ),
         ),
@@ -70,25 +76,25 @@ class ScreensSnapshotTest {
         dev.martucc.raybanclaude.Profile.Snapshot(
             facts =
                 listOf(
-                    f(1, "chi", "Si chiama Martucc, vive in Italia", "import", pin = true),
-                    f(2, "lavoro", "Fa il sistemista e si occupa di cybersecurity", "import"),
-                    f(3, "persone", "La sorella si chiama Giulia"),
-                    f(4, "gusti", "Ascolta techno quando guida"),
-                    f(5, "abitudini", "Va a letto tardi, spesso dopo le 2"),
-                    f(6, "preferenze", "Vuole risposte brevi e un po' di sarcasmo", "detto da lui"),
+                    f(1, "chi", "His name is Alex, he lives in Bologna", "import", pin = true),
+                    f(2, "lavoro", "Works as a sysadmin, into cybersecurity", "import"),
+                    f(3, "persone", "His sister is called Julia"),
+                    f(4, "gusti", "Listens to techno while driving"),
+                    f(5, "abitudini", "Goes to bed late, often after 2 am"),
+                    f(6, "preferenze", "Wants short answers with a bit of sarcasm", "detto da lui"),
                 ),
             identity =
                 listOf(
                     dev.martucc.raybanclaude.Profile.Identity(
                         now - day,
-                        "Sono il compagno di viaggio un po' cinico di Martucc: gli ricordo le cose prima che se le scordi, lo prendo in giro quando fa le due di notte e gli tengo il passo quando parla di server.",
-                        "Ho capito che gli piace essere preso in giro sugli orari",
+                        "I'm Alex's slightly cynical sidekick: I remind him of things before he forgets, tease him when he's up at 2 am and keep up when he talks about servers.",
+                        "I realized he likes being teased about his hours",
                     )
                 ),
             diary =
                 listOf(
-                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - 2 * day, "Abbiamo cercato parcheggio in centro e litigato con Maps", "divertito"),
-                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - day, "Briefing del mattino e promemoria per la palestra", null),
+                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - 2 * day, "We hunted for parking downtown and argued with Maps", "amused"),
+                    dev.martucc.raybanclaude.Profile.DiaryEntry(now - day, "Morning briefing and a gym reminder", null),
                 ),
             firstMet = now - 12 * day,
             conversations = 37,

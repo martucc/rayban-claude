@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an idea or something Claude should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature and what you'd say to Claude to use it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful?
+      description: When would you use it?
+  - type: input
+    id: build
+    attributes:
+      label: App build (optional)

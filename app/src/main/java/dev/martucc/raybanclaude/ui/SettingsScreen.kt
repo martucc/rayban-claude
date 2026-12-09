@@ -1,5 +1,7 @@
 package dev.martucc.raybanclaude.ui
 
+import dev.martucc.raybanclaude.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,67 +91,67 @@ fun SettingsScreen(
           .padding(horizontal = 20.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Text("Impostazioni", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+    Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
 
     // ---------------------------------------------------------------- Occhiali
-    SectionLabel("Occhiali")
+    SectionLabel(stringResource(R.string.sec_glasses))
     GlassesPanel(glasses, onRegister, onUnregister, onRequestCamera)
 
     // ---------------------------------------------------------------- Mani libere
-    SectionLabel("Mani libere")
+    SectionLabel(stringResource(R.string.sec_handsfree))
     Panel {
       ToggleRow(
           "\"Hey Claude\"",
           when {
-            ui.modelDownload != null -> "Scarico il riconoscitore… ${ui.modelDownload}%"
-            ui.wakeEnabled -> "Ti ascolto anche a schermo spento"
-            else -> "Spento: si parla dalla sfera"
+            ui.modelDownload != null -> stringResource(R.string.set_wake_downloading, ui.modelDownload)
+            ui.wakeEnabled -> stringResource(R.string.set_wake_on)
+            else -> stringResource(R.string.set_wake_off)
           },
           ui.wakeEnabled,
           Assistant::setWakeEnabled,
       )
       Divider()
-      Text("Quando non c'è musica", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_idle_title), style = MaterialTheme.typography.titleSmall)
       Text(
           if (ui.idleListen == "tocco")
-              "Mi chiami con un tocco sugli occhiali o con \"Hey Claude\" vicino al telefono. Foto, video e \"Hey Meta\" degli occhiali funzionano."
+              stringResource(R.string.set_idle_tap)
           else
-              "Ti sento sempre dal microfono degli occhiali, ma finché ascolto Meta blocca foto e video degli occhiali.",
+              stringResource(R.string.set_idle_always),
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
       )
       Spacer(Modifier.height(8.dp))
-      Segmented(listOf("tocco" to "Tocco + telefono", "sempre" to "Occhiali sempre"), ui.idleListen, Assistant::setIdleListen)
+      Segmented(listOf("tocco" to stringResource(R.string.set_idle_tap_opt), "sempre" to stringResource(R.string.set_idle_always_opt)), ui.idleListen, Assistant::setIdleListen)
       Divider()
-      Text("Sensibilità di \"Hey Claude\"", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_sens_title), style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.wakeSensitivity) {
-            "bassa" -> "Scatta solo se lo dici chiaro e da solo."
-            "alta" -> "Ti sente anche da lontano, ma a volte parte per sbaglio."
-            else -> "Equilibrata: \"Hey Claude\" detto da solo, non in mezzo a un discorso."
+            "bassa" -> stringResource(R.string.set_sens_low)
+            "alta" -> stringResource(R.string.set_sens_high)
+            else -> stringResource(R.string.set_sens_normal)
           },
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
       )
       Spacer(Modifier.height(8.dp))
-      Segmented(listOf("bassa" to "Bassa", "normale" to "Normale", "alta" to "Alta"), ui.wakeSensitivity, Assistant::setWakeSensitivity)
+      Segmented(listOf("bassa" to stringResource(R.string.opt_low), "normale" to stringResource(R.string.opt_normal), "alta" to stringResource(R.string.opt_high)), ui.wakeSensitivity, Assistant::setWakeSensitivity)
       Divider()
       ToggleRow(
-          "Ascolto tramite Meta (sperimentale)",
-          "Sento \"Hey Claude\" col riconoscimento degli occhiali. Mentre ascolto così gli occhiali sono occupati: touchpad, tasto foto/video e \"Hey Meta\" non rispondono. Con musica o video in corso lo spengo da solo.",
+          stringResource(R.string.set_meta_title),
+          stringResource(R.string.set_meta_sub),
           ui.metaSpeech,
           Assistant::setMetaSpeech,
       )
       run {
       Divider()
-      Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_music_title), style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.musicWake) {
             SecureStore.MUSIC_WAKE_PHONE ->
-                "Ti sento dal microfono del telefono, la musica resta perfetta. Meglio se il telefono non è in fondo alla tasca."
+                stringResource(R.string.set_music_phone)
             SecureStore.MUSIC_WAKE_GLASSES ->
-                "Ti sento dagli occhiali, ma la musica passa in qualità telefonata finché suona."
-            else -> "Niente \"Hey Claude\" con la musica: mettila in pausa toccando gli occhiali."
+                stringResource(R.string.set_music_glasses)
+            else -> stringResource(R.string.set_music_off)
           },
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
@@ -157,9 +159,9 @@ fun SettingsScreen(
       Spacer(Modifier.height(8.dp))
       Segmented(
           listOf(
-              SecureStore.MUSIC_WAKE_PHONE to "Telefono",
-              SecureStore.MUSIC_WAKE_GLASSES to "Occhiali (compressa)",
-              SecureStore.MUSIC_WAKE_OFF to "Spento",
+              SecureStore.MUSIC_WAKE_PHONE to stringResource(R.string.opt_phone),
+              SecureStore.MUSIC_WAKE_GLASSES to stringResource(R.string.opt_glasses_compressed),
+              SecureStore.MUSIC_WAKE_OFF to stringResource(R.string.opt_off),
           ),
           ui.musicWake,
           Assistant::setMusicWake,
@@ -167,15 +169,15 @@ fun SettingsScreen(
       }
       Divider()
       ToggleRow(
-          "Leggimi i messaggi in arrivo",
-          "Solo con gli occhiali collegati e \"Hey Claude\" attivo",
+          stringResource(R.string.set_read_msgs),
+          stringResource(R.string.set_read_msgs_sub),
           ui.readMessages,
           Assistant::setReadMessages,
       )
       Divider()
       ToggleRow(
-          "Conversazione continua",
-          "Dopo la risposta riascolto da solo",
+          stringResource(R.string.set_convo),
+          stringResource(R.string.set_convo_sub),
           ui.conversationMode,
       ) {
         apply(ui, conversationMode = it)
@@ -183,20 +185,20 @@ fun SettingsScreen(
     }
 
     // ---------------------------------------------------------------- Voce
-    SectionLabel("Voce")
+    SectionLabel(stringResource(R.string.sec_voice))
     VoicePanel(ui)
     Spacer(Modifier.height(12.dp))
     CartesiaPanel(ui)
 
     // ---------------------------------------------------------------- Salute
-    SectionLabel("Salute")
+    SectionLabel(stringResource(R.string.sec_health))
     HealthPanel(ui.health)
 
     // ---------------------------------------------------------------- Suono
-    SectionLabel("Suoni")
+    SectionLabel(stringResource(R.string.sec_sounds))
     Panel {
       Text(
-          "Tre suoni: quando ti ascolto, quando ho capito e un sottofondo leggero mentre penso. Tocca per sentirli.",
+          stringResource(R.string.set_sounds_sub),
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
       )
@@ -205,7 +207,7 @@ fun SettingsScreen(
         dev.martucc.raybanclaude.Chime.STYLES.forEach { st ->
           val on = ui.chimeStyle == st.id
           Text(
-              st.label,
+              if (st.id == "nessuno") stringResource(R.string.chime_none) else st.label,
               Modifier.clip(RoundedCornerShape(50))
                   .background(if (on) Palette.Clay.copy(alpha = 0.2f) else Palette.Bg)
                   .border(1.dp, if (on) Palette.Clay else Palette.Stroke, RoundedCornerShape(50))
@@ -218,12 +220,12 @@ fun SettingsScreen(
     }
 
     // ---------------------------------------------------------------- Claude
-    SectionLabel("Cervello")
+    SectionLabel(stringResource(R.string.sec_brain))
     Panel {
       var key by remember { mutableStateOf("") }
-      Text("Chiave API Anthropic", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_api_key), style = MaterialTheme.typography.titleSmall)
       Text(
-          if (ui.hasApiKey) "Salvata e cifrata sul telefono." else "Serve per parlare con Claude.",
+          if (ui.hasApiKey) stringResource(R.string.set_api_key_saved) else stringResource(R.string.set_api_key_needed),
           style = MaterialTheme.typography.bodySmall,
           color = if (ui.hasApiKey) Palette.Good else Palette.Warn,
       )
@@ -232,7 +234,7 @@ fun SettingsScreen(
         OutlinedTextField(
             value = key,
             onValueChange = { key = it },
-            placeholder = { Text(if (ui.hasApiKey) "Sostituisci chiave" else "sk-ant-…") },
+            placeholder = { Text(if (ui.hasApiKey) stringResource(R.string.set_replace_key) else "sk-ant-…") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             shape = RoundedCornerShape(14.dp),
@@ -246,11 +248,11 @@ fun SettingsScreen(
             },
             enabled = key.isNotBlank(),
         ) {
-          Text("Salva")
+          Text(stringResource(R.string.action_save))
         }
       }
       Divider()
-      Text("Modello", style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_model), style = MaterialTheme.typography.titleSmall)
       Spacer(Modifier.height(8.dp))
       Segmented(
           listOf("claude-opus-5-5" to "Opus", "claude-sonnet-5-5" to "Sonnet", "claude-haiku-5-5" to "Haiku"),
@@ -259,18 +261,22 @@ fun SettingsScreen(
         apply(ui, model = it)
       }
       Spacer(Modifier.height(14.dp))
-      Text("Ragionamento", style = MaterialTheme.typography.titleSmall)
-      Text("Più profondo = risposte più curate ma più lente", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      Text(stringResource(R.string.set_effort), style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_effort_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
       Spacer(Modifier.height(8.dp))
-      Segmented(listOf("low" to "Veloce", "medium" to "Medio", "high" to "Profondo"), ui.effort) { apply(ui, effort = it) }
+      Segmented(listOf("low" to stringResource(R.string.opt_fast), "medium" to stringResource(R.string.opt_medium), "high" to stringResource(R.string.opt_deep)), ui.effort) { apply(ui, effort = it) }
     }
 
     // ---------------------------------------------------------------- Permessi
-    SectionLabel("Permessi speciali")
+    SectionLabel(stringResource(R.string.sec_permissions))
     ExtrasCard(showAll = true)
 
+    // ---------------------------------------------------------------- Lingua e aiuto
+    SectionLabel(stringResource(R.string.sec_help))
+    HelpPanel()
+
     Text(
-        "Claude Glasses ${BuildConfig.VERSION_NAME} · tutto gira sul telefono",
+        stringResource(R.string.set_footer, BuildConfig.VERSION_NAME),
         style = MaterialTheme.typography.bodySmall,
         color = Palette.TextFaint,
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -331,10 +337,10 @@ private fun HealthPanel(health: Int) {
   Panel {
     val (label, color) =
         when (health) {
-          3 -> "Collegato: chiedimi di passi, sonno, battito, peso, allenamenti…" to Palette.Good
-          2 -> "Non collegato" to Palette.Warn
-          1 -> "Va installato o aggiornato dal Play Store" to Palette.Warn
-          else -> "Non disponibile su questo telefono" to Palette.TextDim
+          3 -> stringResource(R.string.health_connected) to Palette.Good
+          2 -> stringResource(R.string.health_not_connected) to Palette.Warn
+          1 -> stringResource(R.string.health_install) to Palette.Warn
+          else -> stringResource(R.string.health_unavailable) to Palette.TextDim
         }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -346,7 +352,7 @@ private fun HealthPanel(health: Int) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        "Leggo (solo leggo) i dati che Samsung Health, l'orologio e le altre app salvano in Health Connect. Restano sul telefono: a Claude mando solo il riassunto che serve per risponderti.",
+        stringResource(R.string.health_sub),
         style = MaterialTheme.typography.bodySmall,
         color = Palette.TextDim,
     )
@@ -354,10 +360,10 @@ private fun HealthPanel(health: Int) {
       Spacer(Modifier.height(12.dp))
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (health == 3) {
-          OutlinedButton(onClick = Assistant::connectHealth) { Text("Aggiungi permessi") }
-          OutlinedButton(onClick = Assistant::openHealthSettings) { Text("Gestisci") }
+          OutlinedButton(onClick = Assistant::connectHealth) { Text(stringResource(R.string.health_add_perms)) }
+          OutlinedButton(onClick = Assistant::openHealthSettings) { Text(stringResource(R.string.action_manage)) }
         } else {
-          Button(onClick = Assistant::connectHealth) { Text(if (health == 1) "Installa Health Connect" else "Collega Health Connect") }
+          Button(onClick = Assistant::connectHealth) { Text(if (health == 1) stringResource(R.string.health_install_btn) else stringResource(R.string.health_connect_btn)) }
         }
       }
     }
@@ -374,10 +380,10 @@ private fun GlassesPanel(
   Panel {
     val (label, color) =
         when {
-          s.registration != RegistrationState.REGISTERED -> "Non collegati all'app" to Palette.Warn
-          !s.hasDevice -> "Spenti, piegati o lontani" to Palette.Warn
-          s.session == DeviceSessionState.STARTED -> "In uso adesso" to Palette.Good
-          else -> "Pronti (li uso solo quando servono)" to Palette.Good
+          s.registration != RegistrationState.REGISTERED -> stringResource(R.string.gl_not_linked) to Palette.Warn
+          !s.hasDevice -> stringResource(R.string.gl_off) to Palette.Warn
+          s.session == DeviceSessionState.STARTED -> stringResource(R.string.gl_in_use) to Palette.Good
+          else -> stringResource(R.string.gl_ready) to Palette.Good
         }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -391,19 +397,19 @@ private fun GlassesPanel(
     when (s.registration) {
       RegistrationState.REGISTERED ->
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.cameraPermission != true) Button(onClick = onRequestCamera) { Text("Autorizza fotocamera") }
-            OutlinedButton(onClick = onUnregister) { Text("Scollega") }
+            if (s.cameraPermission != true) Button(onClick = onRequestCamera) { Text(stringResource(R.string.gl_allow_camera)) }
+            OutlinedButton(onClick = onUnregister) { Text(stringResource(R.string.gl_unlink)) }
           }
-      RegistrationState.REGISTERING -> Text("Conferma nell'app Meta AI…", color = Palette.TextDim)
+      RegistrationState.REGISTERING -> Text(stringResource(R.string.gl_confirm), color = Palette.TextDim)
       else ->
           Button(onClick = onRegister, enabled = s.registration == RegistrationState.AVAILABLE) {
-            Text("Collega con l'app Meta AI")
+            Text(stringResource(R.string.gl_link))
           }
     }
     if (s.registration == RegistrationState.UNAVAILABLE) {
       Spacer(Modifier.height(8.dp))
       Text(
-          "Serve l'app Meta AI aggiornata con la Modalità sviluppatore attiva.",
+          stringResource(R.string.gl_need_dev_mode),
           style = MaterialTheme.typography.bodySmall,
           color = Palette.TextDim,
       )
@@ -415,38 +421,38 @@ private fun GlassesPanel(
 @Composable
 private fun VoicePanel(ui: Assistant.UiState) {
   Panel {
-    Text("Scegli come parlo", style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.voice_choose), style = MaterialTheme.typography.titleSmall)
     Text(
-        "Le voci naturali girano sul telefono: gratis, senza account e anche offline.",
+        stringResource(R.string.voice_choose_sub),
         style = MaterialTheme.typography.bodySmall,
         color = Palette.TextDim,
     )
     Spacer(Modifier.height(12.dp))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      NeuralVoice.VOICES.forEach { v ->
+      NeuralVoice.forCurrentLanguage().forEach { v ->
         val selected = ui.voiceEngine == SecureStore.ENGINE_PIPER && ui.piperVoice == v.id
         val downloaded = runCatching { Assistant.speaker.neural.isDownloaded(v.id) }.getOrDefault(false)
         VoiceOption(
             title = v.label,
             subtitle =
                 when {
-                  selected && ui.voiceDownload != null -> "Scarico… ${ui.voiceDownload}%"
-                  downloaded -> "${v.note} · pronta"
-                  else -> "${v.note} · da scaricare (${v.sizeMb} MB, in Wi-Fi)"
+                  selected && ui.voiceDownload != null -> stringResource(R.string.voice_downloading, ui.voiceDownload)
+                  downloaded -> stringResource(R.string.voice_ready, stringResource(v.note))
+                  else -> stringResource(R.string.voice_to_download, stringResource(v.note), v.sizeMb)
                 },
             selected = selected,
         ) {
           Assistant.setVoice(SecureStore.ENGINE_PIPER, v.id)
         }
       }
-      VoiceOption("Voce Google", "Pronuncia molto precisa; scegli il timbro sotto (le \"online\" sono le migliori)", ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
+      VoiceOption(stringResource(R.string.voice_google), stringResource(R.string.voice_google_sub), ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
         Assistant.setVoice(SecureStore.ENGINE_ANDROID, ui.piperVoice)
       }
       VoiceOption(
           "Cartesia",
           when {
-            !ui.hasCartesiaKey -> "Voci online di alta qualità: metti la chiave qui sotto"
-            ui.cartesiaVoiceName == null -> "Scegli una voce qui sotto"
+            !ui.hasCartesiaKey -> stringResource(R.string.voice_cartesia_nokey)
+            ui.cartesiaVoiceName == null -> stringResource(R.string.voice_pick_below)
             else -> "Online · ${ui.cartesiaVoiceName}"
           },
           ui.voiceEngine == SecureStore.ENGINE_CARTESIA,
@@ -454,13 +460,13 @@ private fun VoicePanel(ui: Assistant.UiState) {
         if (ui.hasCartesiaKey && ui.cartesiaVoiceName != null) Assistant.setVoice(SecureStore.ENGINE_CARTESIA, ui.piperVoice)
       }
       if (ui.hasElevenKey) {
-        VoiceOption("ElevenLabs", "Con la tua chiave (a pagamento oltre la prova)", ui.voiceEngine == SecureStore.ENGINE_ELEVEN) {
+        VoiceOption("ElevenLabs", stringResource(R.string.voice_eleven_sub), ui.voiceEngine == SecureStore.ENGINE_ELEVEN) {
           Assistant.setVoice(SecureStore.ENGINE_ELEVEN, ui.piperVoice)
         }
       }
     }
     if (ui.voiceEngine == SecureStore.ENGINE_ANDROID) {
-      val voices = remember { runCatching { Assistant.speaker.italianVoices() }.getOrDefault(emptyList()) }
+      val voices = remember { runCatching { Assistant.speaker.languageVoices() }.getOrDefault(emptyList()) }
       if (voices.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -481,10 +487,10 @@ private fun VoicePanel(ui: Assistant.UiState) {
     }
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-      OutlinedButton(onClick = Assistant::previewVoice) { Text("Prova la voce") }
+      OutlinedButton(onClick = Assistant::previewVoice) { Text(stringResource(R.string.voice_try)) }
       if (ui.hasElevenKey) {
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = { apply(ui, clearEleven = true) }) { Text("Rimuovi ElevenLabs") }
+        TextButton(onClick = { apply(ui, clearEleven = true) }) { Text(stringResource(R.string.voice_remove_eleven)) }
       }
     }
   }
@@ -499,7 +505,7 @@ private fun CartesiaPanel(ui: Assistant.UiState) {
   Panel {
     Text("Cartesia", style = MaterialTheme.typography.titleSmall)
     Text(
-        "Voci molto naturali via internet. Chiave su play.cartesia.ai → API Keys (il piano gratuito ha un po' di caratteri al mese).",
+        stringResource(R.string.cartesia_sub),
         style = MaterialTheme.typography.bodySmall,
         color = Palette.TextDim,
     )
@@ -517,7 +523,7 @@ private fun CartesiaPanel(ui: Assistant.UiState) {
       Button(enabled = key.trim().length > 10, onClick = {
         Assistant.setCartesiaKey(key)
         key = ""
-      }) { Text("Salva chiave") }
+      }) { Text(stringResource(R.string.action_save_key)) }
     } else {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Button(enabled = !loading, onClick = {
@@ -528,12 +534,12 @@ private fun CartesiaPanel(ui: Assistant.UiState) {
             voices = list
             msg = err
           }
-        }) { Text(if (loading) "Carico…" else if (voices == null) "Mostra le voci italiane" else "Ricarica") }
+        }) { Text(if (loading) stringResource(R.string.loading) else if (voices == null) stringResource(R.string.cartesia_show_voices) else stringResource(R.string.action_reload)) }
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = {
           Assistant.setCartesiaKey(null)
           voices = null
-        }) { Text("Rimuovi chiave") }
+        }) { Text(stringResource(R.string.action_remove_key)) }
       }
     }
     msg?.let {
@@ -542,7 +548,7 @@ private fun CartesiaPanel(ui: Assistant.UiState) {
     }
     voices?.let { list ->
       Spacer(Modifier.height(10.dp))
-      Text("Tocca una voce per sceglierla e sentirla", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+      Text(stringResource(R.string.cartesia_tap_voice), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
       Spacer(Modifier.height(6.dp))
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         list.forEach { (id, name, desc) ->
@@ -578,6 +584,47 @@ private fun VoiceOption(title: String, subtitle: String, selected: Boolean, onCl
     Column {
       Text(title, style = MaterialTheme.typography.titleSmall)
       Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+    }
+  }
+}
+
+@Composable
+private fun HelpPanel() {
+  val context = androidx.compose.ui.platform.LocalContext.current
+  Panel {
+    Text(stringResource(R.string.help_language), style = MaterialTheme.typography.titleSmall)
+    Text(
+        stringResource(R.string.help_language_sub, dev.martucc.raybanclaude.Lang.locale.getDisplayLanguage(dev.martucc.raybanclaude.Lang.locale)),
+        style = MaterialTheme.typography.bodySmall,
+        color = Palette.TextDim,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = { dev.martucc.raybanclaude.Feedback.openLanguageSettings(context) }) {
+      Text(stringResource(R.string.help_change_language))
+    }
+    Divider()
+    Text(stringResource(R.string.help_feedback), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.help_feedback_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton(onClick = { dev.martucc.raybanclaude.Feedback.open(context, dev.martucc.raybanclaude.Feedback.bugUrl()) }) {
+        Text(stringResource(R.string.help_report_bug))
+      }
+      OutlinedButton(onClick = { dev.martucc.raybanclaude.Feedback.open(context, dev.martucc.raybanclaude.Feedback.featureUrl()) }) {
+        Text(stringResource(R.string.help_request_feature))
+      }
+    }
+    Divider()
+    Text(stringResource(R.string.help_support), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.help_support_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton(onClick = { dev.martucc.raybanclaude.Feedback.open(context, dev.martucc.raybanclaude.Feedback.DONATE) }) {
+        Text(stringResource(R.string.help_donate))
+      }
+      TextButton(onClick = { dev.martucc.raybanclaude.Feedback.open(context, dev.martucc.raybanclaude.Feedback.REPO) }) {
+        Text(stringResource(R.string.help_github))
+      }
     }
   }
 }

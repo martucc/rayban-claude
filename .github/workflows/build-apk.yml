@@ -1,9 +1,10 @@
 name: Build APK
 
+# Release build: only the maintainer's pushes to main (never pull requests, so code from
+# forks never runs next to the signing key). Pull requests are built by pr-check.yml.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -26,13 +27,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Firma stabile senza mettere segreti nel repo:
-      # 1) se esistono i secret SIGNING_KEYSTORE_B64 + SIGNING_STORE_PASSWORD, usa quelli;
-      # 2) altrimenti genera un keystore una volta sola e lo tiene nella cache di Actions,
-      #    cosi' gli aggiornamenti si installano sopra la versione precedente.
-      - name: Restore signing key cache
-        id: keycache
-        uses: actions/cache@v4
+      # The release key lives in GitHub Secrets (Settings > Secrets and variables > Actions):
+      #   SIGNING_KEYSTORE_B64   = base64 of the .jks file
+      #   SIGNING_STORE_PASSWORD = its password (store and key password are the same)
+      # Optional variable SIGNING_KEY_ALIAS (default raybanclaude).
+      # GitHub never passes secrets to workflows started by forks.
+      # Transition only: while the secrets are missing, use the old keystore from the Actions cache.
+      - name: Check signing secrets
+        id: secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; else echo "set=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Restore legacy signing key cache
+        if: steps.secrets.outputs.set != 'true'
+        uses: actions/cache/restore@v4
         with:
           path: ~/.signing
           key: signing-keystore-v1
@@ -41,21 +52,18 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.SIGNING_KEY_ALIAS || 'raybanclaude' }}
         run: |
           mkdir -p ~/.signing
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ]; then
             echo "$KEYSTORE_B64" | base64 -d > ~/.signing/release.jks
-            echo "$STORE_PASSWORD" > ~/.signing/pw
+            printf '%s' "$STORE_PASSWORD" > ~/.signing/pw
             echo "Using keystore from repository secrets"
-          elif [ ! -f ~/.signing/release.jks ]; then
-            head -c 32 /dev/urandom | base64 | tr -d '/+=' > ~/.signing/pw
-            keytool -genkeypair -keystore ~/.signing/release.jks -alias raybanclaude \
-              -keyalg RSA -keysize 4096 -validity 36500 \
-              -storepass "$(cat ~/.signing/pw)" -keypass "$(cat ~/.signing/pw)" \
-              -dname "CN=Claude Glasses" >/dev/null
-            echo "Generated a new keystore (cached for next builds)"
+          elif [ -f ~/.signing/release.jks ]; then
+            echo "::warning::Using the legacy keystore from the Actions cache. Move it to repository secrets, then delete the cache."
           else
-            echo "Using cached keystore"
+            echo "::error::No signing key. Set SIGNING_KEYSTORE_B64 and SIGNING_STORE_PASSWORD in repository secrets."
+            exit 1
           fi
           PW="$(cat ~/.signing/pw)"
           echo "::add-mask::$PW"
@@ -63,7 +71,7 @@ jobs:
             echo "SIGNING_KEYSTORE_PATH=$HOME/.signing/release.jks"
             echo "SIGNING_STORE_PASSWORD=$PW"
             echo "SIGNING_KEY_PASSWORD=$PW"
-            echo "SIGNING_KEY_ALIAS=raybanclaude"
+            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
           } >> "$GITHUB_ENV"
 
       # Voce neurale sul telefono (Piper via sherpa-onnx, gratis e offline): librerie native.
@@ -110,11 +118,11 @@ jobs:
 
       # Su main pubblica l'APK come Release: si scarica dal telefono con un link fisso.
       - name: Publish release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${{ github.run_number }}" out/*.apk \
             --title "Claude Glasses build ${{ github.run_number }}" \
-            --notes "Commit ${{ github.sha }}. Scarica l'APK qui sotto e installalo sull'S26." \
+            --notes "Commit ${{ github.sha }}. Download the APK below on your Android phone and install it." \
             --latest

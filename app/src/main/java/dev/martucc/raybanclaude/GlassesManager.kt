@@ -313,12 +313,12 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   suspend fun takePhotoJpeg(): ByteArray? =
       cameraMutex.withLock {
         if (!started) {
-          setError("Occhiali non ancora pronti: concedi il permesso Bluetooth all'app.")
+          setError(Lang.str(R.string.err_glasses_bt_perm))
           return null
         }
         val s = acquire()
         if (s == null) {
-          setError("$CONNECT_PREFIX: sono accesi, aperti e collegati al telefono?")
+          setError(Lang.str(R.string.err_glasses_connect, CONNECT_PREFIX))
           return null
         }
         try {
@@ -333,7 +333,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
         if (_state.value.cameraPermission == false) {
           // Negato davvero: apri la richiesta di Meta AI una volta sola, poi riprova lui.
           askCameraPermission?.invoke()
-          setError("Serve il permesso fotocamera: scegli \"Consenti sempre\" in Meta AI.")
+          setError(Lang.str(R.string.err_glasses_cam_perm))
           return null
         }
 
@@ -363,7 +363,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
                 stream.state.first { it == StreamState.STREAMING }
               }
           if (streaming == null) {
-            setError("La fotocamera degli occhiali non parte (piegati? troppo caldi?).")
+            setError(Lang.str(R.string.err_glasses_cam_start))
             return null
           }
           // Lascia stabilizzare esposizione e messa a fuoco.
@@ -449,7 +449,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     private const val IDLE_STOP_MS = 20_000L
     private const val MAX_EDGE = 1568
     private const val KEY_CAM = "camera_granted"
-    private const val CONNECT_PREFIX = "Non riesco a collegarmi agli occhiali"
+    private val CONNECT_PREFIX get() = Lang.str(R.string.err_glasses_connect_prefix)
     private val TERMINAL_SESSION = setOf(DeviceSessionState.STOPPING, DeviceSessionState.STOPPED)
   }
 }
