@@ -497,7 +497,9 @@ object Assistant {
       }
       while (true) {
         val music = device.musicActive
-        val useMeta = store.metaSpeech && System.currentTimeMillis() > metaPausedUntil
+        // L'ascolto tramite Meta tiene "occupati" gli occhiali (touchpad, tasto foto/video, Hey Meta):
+        // con musica o video in corso non si usa mai.
+        val useMeta = store.metaSpeech && !music && System.currentTimeMillis() > metaPausedUntil
         val event =
             when {
               useMeta -> {
@@ -505,7 +507,7 @@ object Assistant {
                 // "chiamata", l'audio degli occhiali resta sempre in alta qualita'.
                 router.release()
                 setPhase(Phase.WAITING_WAKE, "Di' \"Hey Claude\" (ascolto tramite Meta)")
-                waitFor(null, phoneMic = false, viaMeta = true) { false }
+                waitFor(null, phoneMic = false, viaMeta = true) { device.musicActive }
               }
               !music -> {
                 router.routeToGlasses()
@@ -592,7 +594,7 @@ object Assistant {
       // Controllo rapido: appena parte un video o la musica il canale "chiamata" va chiuso
       // subito (altrimenti l'audio degli occhiali si sente compresso). Per tornare indietro
       // invece serve qualche secondo di silenzio: tra un brano e l'altro c'e' una pausa.
-      val needed = if (!phoneMic && listen && input != null) 1 else 12
+      val needed = if (!phoneMic && listen && (input != null || viaMeta)) 1 else 12
       var hits = 0
       while (hits < needed) {
         delay(250)

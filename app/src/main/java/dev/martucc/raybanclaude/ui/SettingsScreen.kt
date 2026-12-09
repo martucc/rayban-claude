@@ -111,7 +111,7 @@ fun SettingsScreen(
       Divider()
       ToggleRow(
           "Ascolto tramite Meta (sperimentale)",
-          "Sento \"Hey Claude\" col riconoscimento degli occhiali, senza modalità chiamata: musica e video restano in alta qualità. Se non va torno al Bluetooth da solo.",
+          "Sento \"Hey Claude\" col riconoscimento degli occhiali. Mentre ascolto così gli occhiali sono occupati: touchpad, tasto foto/video e \"Hey Meta\" non rispondono. Con musica o video in corso lo spengo da solo.",
           ui.metaSpeech,
           Assistant::setMetaSpeech,
       )
@@ -351,8 +351,8 @@ private fun GlassesPanel(
         when {
           s.registration != RegistrationState.REGISTERED -> "Non collegati all'app" to Palette.Warn
           !s.hasDevice -> "Spenti, piegati o lontani" to Palette.Warn
-          s.session == DeviceSessionState.STARTED -> "Pronti" to Palette.Good
-          else -> "Collegamento in corso…" to Palette.Amber
+          s.session == DeviceSessionState.STARTED -> "In uso adesso" to Palette.Good
+          else -> "Pronti (li uso solo quando servono)" to Palette.Good
         }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(10.dp).clip(CircleShape).background(color))
