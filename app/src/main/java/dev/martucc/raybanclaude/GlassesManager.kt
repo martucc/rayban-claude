@@ -78,19 +78,16 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     scope.launch {
       Wearables.registrationState.collect { reg ->
         _state.value = _state.value.copy(registration = reg)
-        if (reg == RegistrationState.REGISTERED && lastDevices > 0) {
-          refreshCameraPermission()
-          ensureSession()
-        }
+        if (reg == RegistrationState.REGISTERED && lastDevices > 0) refreshCameraPermission()
       }
     }
     scope.launch {
       Wearables.devices.collect { devices ->
         lastDevices = devices.size
         _state.value = _state.value.copy(hasDevice = devices.isNotEmpty())
-        if (devices.isNotEmpty() && _state.value.registration == RegistrationState.REGISTERED) {
-          ensureSession()
-        }
+        // La sessione NON si apre qui: finche' e' aperta gli occhiali sono "occupati" dall'app
+        // (touchpad, tasto foto/video e "Hey Meta" non rispondono). Si apre solo quando serve.
+        if (devices.isEmpty()) stopSessionNow()
       }
     }
     scope.launch {
@@ -136,9 +133,10 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
   @Volatile var askCameraPermission: (() -> Unit)? = null
 
   /** Crea (o ricrea) la sessione col dispositivo se non ce n'e' una viva. */
-  fun ensureSession() {
+  private fun ensureSession() {
     if (!started) return
     if (lastDevices == 0) return
+    if (users == 0) return
     val current = session
     if (current != null && current.state.value !in TERMINAL_SESSION) return
     sessionJobs.forEach { it.cancel() }
@@ -156,7 +154,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
                     if (_state.value.lastError?.startsWith(CONNECT_PREFIX) == true) clearError()
                     refreshCameraPermission()
                   }
-                  if (s in TERMINAL_SESSION) scheduleRetry()
+                  if (s in TERMINAL_SESSION && users > 0) scheduleRetry()
                 }
               }
           sessionJobs +=
@@ -169,7 +167,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
           // Succede spesso all'avvio: gli occhiali risultano visibili ma non ancora pronti.
           // Riproviamo da soli invece di mostrare un errore.
           Log.w(TAG, "createSession: ${error.description}")
-          scheduleRetry()
+          if (users > 0) scheduleRetry()
         }
   }
 
@@ -180,7 +178,7 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
           var wait = 2_000L
           repeat(8) {
             delay(wait)
-            if (lastDevices == 0) return@launch
+            if (lastDevices == 0 || users == 0) return@launch
             val s = session
             if (s != null && s.state.value !in TERMINAL_SESSION) return@launch
             session = null
@@ -198,7 +196,15 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
    */
   suspend fun awaitWakeViaSpeech(matches: (String) -> Boolean): Boolean? {
     if (!started) return null
-    val s = awaitSession() ?: return null
+    val s = acquire() ?: return null
+    try {
+      return listenOnGlasses(s, matches)
+    } finally {
+      release()
+    }
+  }
+
+  private suspend fun listenOnGlasses(s: DeviceSession, matches: (String) -> Boolean): Boolean? {
     val speech =
         s.addSpeech(com.meta.wearable.dat.speech.SpeechConfiguration())
             .fold({ it }, { e, _ ->
@@ -237,6 +243,47 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     }
   }
 
+  // ---------------------------------------------------------------- Sessione su richiesta
+
+  /** Quanti usi (foto, ascolto) stanno tenendo aperta la sessione adesso. */
+  @Volatile private var users = 0
+  private var idleStop: Job? = null
+
+  /** Apre (o riusa) la sessione per un uso; va sempre chiuso con [release]. */
+  private suspend fun acquire(): DeviceSession? {
+    synchronized(this) {
+      users++
+      idleStop?.cancel()
+    }
+    val s = awaitSession()
+    if (s == null) release()
+    return s
+  }
+
+  /** Fine di un uso: se nessuno la usa piu', la sessione si chiude dopo poco e gli occhiali tornano liberi. */
+  private fun release() {
+    synchronized(this) {
+      users = (users - 1).coerceAtLeast(0)
+      if (users > 0) return
+      idleStop?.cancel()
+      idleStop =
+          scope.launch {
+            delay(IDLE_STOP_MS)
+            if (users == 0) stopSessionNow()
+          }
+    }
+  }
+
+  private fun stopSessionNow() {
+    retryJob?.cancel()
+    val s = session ?: return
+    session = null
+    sessionJobs.forEach { it.cancel() }
+    sessionJobs.clear()
+    runCatching { s.stop() }.onFailure { Log.w(TAG, "stop", it) }
+    _state.value = _state.value.copy(session = DeviceSessionState.IDLE)
+  }
+
   /** Aspetta che gli occhiali siano pronti (se ci sono) prima di arrendersi. */
   private suspend fun awaitSession(): DeviceSession? {
     withTimeoutOrNull(8_000) { while (lastDevices == 0) delay(200) } ?: return null
@@ -269,11 +316,19 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
           setError("Occhiali non ancora pronti: concedi il permesso Bluetooth all'app.")
           return null
         }
-        val s = awaitSession()
+        val s = acquire()
         if (s == null) {
           setError("$CONNECT_PREFIX: sono accesi, aperti e collegati al telefono?")
           return null
         }
+        try {
+          return shoot(s)
+        } finally {
+          release()
+        }
+      }
+
+  private suspend fun shoot(s: DeviceSession): ByteArray? {
         if (_state.value.cameraPermission != true) refreshCameraPermission()
         if (_state.value.cameraPermission == false) {
           // Negato davvero: apri la richiesta di Meta AI una volta sola, poi riprova lui.
@@ -390,6 +445,8 @@ class GlassesManager(private val context: Context, private val scope: CoroutineS
     private const val SESSION_TIMEOUT_MS = 10_000L
     private const val STREAM_TIMEOUT_MS = 10_000L
     private const val WARMUP_MS = 600L
+    /** Dopo l'ultimo uso la sessione resta aperta ancora un po' (foto di fila), poi gli occhiali tornano liberi. */
+    private const val IDLE_STOP_MS = 20_000L
     private const val MAX_EDGE = 1568
     private const val KEY_CAM = "camera_granted"
     private const val CONNECT_PREFIX = "Non riesco a collegarmi agli occhiali"
