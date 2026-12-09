@@ -100,9 +100,13 @@ class WakeWordDetector(private val context: Context) {
    * [phoneMic]: ascolta dal microfono del telefono (usato mentre suona la musica, per non
    * aprire il canale "chiamata" verso gli occhiali che la rovinerebbe).
    */
+  /** Quanto deve essere sicuro il riconoscitore per scattare (vedi [confidenceFor]). */
+  @Volatile var minConfidence: Double = confidenceFor("normale")
+
   suspend fun awaitWakeWord(preferredInput: AudioDeviceInfo?, phoneMic: Boolean = false): Boolean =
       withContext(Dispatchers.IO) {
         val rec = Recognizer(loadModel(), SAMPLE_RATE.toFloat(), GRAMMAR)
+        rec.setWords(true)
         val minBuf =
             AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
@@ -126,11 +130,9 @@ class WakeWordDetector(private val context: Context) {
           while (currentCoroutineContext().isActive) {
             val n = audio.read(buf, 0, buf.size)
             if (n <= 0) continue
-            if (rec.acceptWaveForm(buf, n)) {
-              if (matches(rec.result)) return@withContext true
-            } else if (matches(rec.partialResult, partial = true)) {
-              return@withContext true
-            }
+            // Solo a frase finita (non sui risultati parziali, che scattavano per niente) e solo se
+            // "hey claude" e' detto da solo, con parole riconosciute con sicurezza.
+            if (rec.acceptWaveForm(buf, n) && matches(rec.result)) return@withContext true
           }
           currentCoroutineContext().ensureActive()
           false
@@ -141,10 +143,24 @@ class WakeWordDetector(private val context: Context) {
         }
       }
 
-  private fun matches(json: String, partial: Boolean = false): Boolean {
-    val text = runCatching { JSONObject(json).optString(if (partial) "partial" else "text") }.getOrDefault("")
-    val hit = WAKE_PHRASES.any { text.contains(it) }
-    if (hit) Log.i(TAG, "Wake word: '$text'")
+  private fun matches(json: String): Boolean {
+    val words =
+        runCatching {
+              val arr = JSONObject(json).optJSONArray("result") ?: return false
+              (0 until arr.length()).map { i ->
+                val w = arr.getJSONObject(i)
+                w.optString("word") to w.optDouble("conf", 0.0)
+              }
+            }
+            .getOrDefault(emptyList())
+    if (words.isEmpty()) return false
+    val known = words.filter { it.first != "[unk]" }
+    val unknown = words.size - known.size
+    val phrase = known.joinToString(" ") { it.first }
+    val minConf = known.minOfOrNull { it.second } ?: 0.0
+    // Dentro un discorso lungo (tante parole sconosciute intorno) non e' un richiamo.
+    val hit = phrase in WAKE_PHRASES && unknown <= 1 && minConf >= minConfidence
+    if (phrase in WAKE_PHRASES) Log.i(TAG, "Candidato: '$phrase' conf=$minConf unk=$unknown -> $hit")
     return hit
   }
 
@@ -160,7 +176,17 @@ class WakeWordDetector(private val context: Context) {
     private const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     private const val MODEL_SIZE_HINT = 41_000_000L
     private val WAKE_PHRASES = listOf("hey claude", "okay claude")
-    private const val GRAMMAR = """["hey claude", "okay claude", "hey", "claude", "[unk]"]"""
+    // Parole "esca" simili per suono: assorbono i falsi richiami invece di forzarli su "claude".
+    private const val GRAMMAR =
+        """["hey claude", "okay claude", "hey", "claude", "okay", "hello", "clay", "code", "play", "day", "they", "say", "[unk]"]"""
+
+    /** Sicurezza minima per sensibilita' (bassa = scatta meno). */
+    fun confidenceFor(level: String): Double =
+        when (level) {
+          "bassa" -> 0.95
+          "alta" -> 0.72
+          else -> 0.87
+        }
 
     fun builtinMic(context: Context): AudioDeviceInfo? =
         runCatching {

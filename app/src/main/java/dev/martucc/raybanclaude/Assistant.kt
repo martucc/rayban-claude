@@ -65,6 +65,7 @@ object Assistant {
       val readMessages: Boolean = true,
       val musicWake: String = SecureStore.MUSIC_WAKE_PHONE,
       val chimeStyle: String = Chime.DEFAULT,
+      val wakeSensitivity: String = "normale",
       val metaSpeech: Boolean = false,
       val hasCartesiaKey: Boolean = false,
       val cartesiaVoiceName: String? = null,
@@ -197,6 +198,7 @@ object Assistant {
     speaker = Speaker(appContext, store)
     brain = ClaudeBrain(store)
     wake = WakeWordDetector(appContext)
+    wake.minConfidence = WakeWordDetector.confidenceFor(store.wakeSensitivity)
     phone = PhoneActions(appContext)
     location = LocationHelper(appContext)
     memory = MemoryStore.get(appContext)
@@ -236,6 +238,7 @@ object Assistant {
             readMessages = store.readMessages,
             musicWake = store.musicWake,
             chimeStyle = store.chimeStyle,
+            wakeSensitivity = store.wakeSensitivity,
             metaSpeech = store.metaSpeech,
             hasCartesiaKey = store.cartesiaKey != null,
             cartesiaVoiceName = store.cartesiaVoiceName,
@@ -301,6 +304,12 @@ object Assistant {
     store.piperVoice = piperVoice
     refreshSettings()
     prepareVoice()
+  }
+
+  fun setWakeSensitivity(level: String) {
+    store.wakeSensitivity = level
+    wake.minConfidence = WakeWordDetector.confidenceFor(level)
+    refreshSettings()
   }
 
   fun setChimeStyle(id: String) {
@@ -879,9 +888,18 @@ object Assistant {
 
 
   /** "Hey Claude" come lo trascrive il riconoscimento di Meta (spesso in inglese). */
-  private val WAKE_REGEX = Regex("\\b(hey|hei|ehi|ei|ok|okay|eh|hi)[ ,]+(claude|cloud|clod|claud|clode|clot|claudio)\\b")
+  private val WAKE_REGEX = Regex("^(hey|hei|ehi|ei|ok|okay)[ ,]+(claude|clod|claud|clode)$")
 
-  private fun isWakePhrase(text: String): Boolean = WAKE_REGEX.containsMatchIn(text.lowercase())
+  /** "Hey Claude" detto da solo (al massimo una parola prima o dopo), non in mezzo a un discorso. */
+  private fun isWakePhrase(text: String): Boolean {
+    val words = text.lowercase().replace(Regex("[^\\p{L} ]"), " ").split(' ').filter { it.isNotBlank() }
+    for (start in 0..minOf(1, words.size)) for (len in 2..2) {
+      if (start + len > words.size) continue
+      if (words.size - len > 1) continue
+      if (WAKE_REGEX.matches(words.subList(start, start + len).joinToString(" "))) return true
+    }
+    return false
+  }
 
   private fun isStopWord(text: String): Boolean {
     val t = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]"), " ").replace(Regex("\\s+"), " ").trim()
