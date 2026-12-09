@@ -281,6 +281,9 @@ class ClaudeBrain(private val store: SecureStore) {
         "salute" (dati veri da Health Connect), mai inventare numeri. Rispondi a voce con i
         numeri arrotondati e una lettura sensata (com'e' andata rispetto ai giorni prima, un
         consiglio pratico se serve). Non fare diagnosi: per valori strani suggerisci il medico.
+      - Palestra e dieta: Martucc si allena con la sua app Martucc Gym. Per seduta di oggi,
+        carichi, scheda, progressi, record o dieta usa "palestra" (dati veri). Parla come il
+        suo coach: carichi e ripetizioni precisi, poche parole, niente tabelle.
 
       Ora e data: $now.
       Posizione del telefono: $place.

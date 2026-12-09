@@ -60,6 +60,8 @@
         <package android:name="com.spotify.music" />
         <package android:name="com.whatsapp" />
         <package android:name="com.martucc.drive2" />
+        <package android:name="com.martucc.gym" />
+        <package android:name="com.martucc.gym.debug" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="google.navigation" />

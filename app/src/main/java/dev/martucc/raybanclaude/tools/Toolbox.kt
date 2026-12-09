@@ -83,6 +83,7 @@ class Toolbox(
           weather,
           news,
           health,
+          gym,
       )
 
   // ---------------------------------------------------------------- Meteo e notizie
@@ -568,6 +569,37 @@ class Toolbox(
             a.str("dal")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
                 ?: to.minusDays(((a.int("giorni") ?: 1).coerceIn(1, 365) - 1).toLong())
         runCatching { ok(healthData.report(types, if (from.isAfter(to)) to else from, to)) }.getOrElse { fail("Errore leggendo Health Connect: ${it.message}") }
+      }
+
+  // ---------------------------------------------------------------- Martucc Gym
+
+  private val gymApp by lazy { dev.martucc.raybanclaude.MartuccGym(ctx) }
+
+  private val gym =
+      AgentTool(
+          "palestra",
+          "Legge i dati di Martucc Gym, l'app di palestra e dieta di Martucc (sola lettura, risponde in JSON). Strumenti:\n" +
+              "- leggi_oggi: la seduta di oggi (giorno, esercizi, serie previste e fatte, carico e ripetizioni proposti, riposo, minuti che restano, recupero muscoli, fatica)\n" +
+              "- leggi_scheda: la scheda/ciclo attivo con i giorni e gli esercizi\n" +
+              "- leggi_sedute: le sedute passate; input {dal, al: AAAA-MM-GG, ultime: numero}\n" +
+              "- leggi_seduta: una seduta in dettaglio; input {id, confronta_con} (id da leggi_sedute)\n" +
+              "- leggi_esercizio: storico e carichi di un esercizio; input {esercizio}\n" +
+              "- cerca_esercizi: cerca nel catalogo; input {testo, gruppo, attrezzo}\n" +
+              "- leggi_record: i record; input {dal, al, esercizio}\n" +
+              "- leggi_bilancio: bilancio di volume e progressi; input {periodo: giorni, es. 7, 14, 28}\n" +
+              "- leggi_salute: sonno, battito, prontezza come li vede Gym; input {giorni, aggiorna: false}\n" +
+              "- leggi_profilo: profilo, obiettivi, infortuni, preferenze\n" +
+              "- leggi_resoconto: il resoconto di una settimana; input {settimana: lunedi' AAAA-MM-GG}\n" +
+              "- leggi_dieta: piano dei pasti, quello registrato e target; input {giorni, al}\n" +
+              "Usalo per qualsiasi domanda su allenamento, scheda, carichi, progressi o dieta. Per i carichi di oggi parti da leggi_oggi.",
+          listOf(
+              str("strumento", "Quale lettura", required = true, enum = dev.martucc.raybanclaude.MartuccGym.TOOLS),
+              str("input", "Parametri come oggetto JSON, es. {\"ultime\": 5}. Vuoto se non servono"),
+          ),
+          status = "Guardo Martucc Gym…",
+      ) { a ->
+        val name = a.str("strumento") ?: return@AgentTool fail("Manca lo strumento.")
+        ok(gymApp.read(name, a.json("input")))
       }
 
   // ---------------------------------------------------------------- Memoria

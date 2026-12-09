@@ -51,6 +51,14 @@ class Args(private val map: Map<String, Any?>) {
         else -> null
       }
 
+  /** Un parametro oggetto come JSON (Claude a volte manda un oggetto, a volte una stringa). */
+  fun json(key: String): String? =
+      when (val v = map[key]) {
+        null -> null
+        is Map<*, *> -> org.json.JSONObject(v).toString()
+        else -> v.toString().trim().takeIf { it.isNotEmpty() }
+      }
+
   override fun toString(): String = map.toString()
 }
 
