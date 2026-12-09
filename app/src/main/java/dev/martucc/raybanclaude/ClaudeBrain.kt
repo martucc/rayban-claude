@@ -42,6 +42,11 @@ class ClaudeBrain(private val store: SecureStore) {
   private val history = mutableListOf<BetaMessageParam>()
   private var lastActivity = 0L
   private val turns = mutableListOf<Mind.Turn>()
+  private val local =
+      LocalBrain(
+          config = { LocalBrain.Config(store.localUrl, store.localModel, store.localKey) },
+          thinking = { Lang.str(R.string.st_thinking) },
+      )
 
   /** Cosa sa dell'utente e chi e' lui (dalla memoria a lungo termine). */
   @Volatile var memoryBlock: () -> String = { "" }
@@ -59,6 +64,7 @@ class ClaudeBrain(private val store: SecureStore) {
 
   fun resetConversation() {
     history.clear()
+    local.reset()
     flushTurns()
   }
 
@@ -78,11 +84,18 @@ class ClaudeBrain(private val store: SecureStore) {
       status: StatusListener,
   ): String =
       withContext(Dispatchers.IO) {
-        val c = clientOrThrow()
         val now = System.currentTimeMillis()
         // Conversazione nuova dopo un po' di silenzio o se e' diventata lunga.
         if (now - lastActivity > IDLE_RESET_MS || history.size > MAX_HISTORY) resetConversation()
         lastActivity = now
+
+        if (store.isLocal) {
+          val text = local.ask(systemPrompt(where), question, tools, status::onStatus, MAX_STEPS)
+              ?: return@withContext Lang.str(R.string.ans_too_long)
+          synchronized(this@ClaudeBrain) { turns += Mind.Turn(question, text) }
+          return@withContext text.ifEmpty { Lang.str(R.string.ans_empty) }
+        }
+        val c = clientOrThrow()
 
         history += BetaMessageParam.ofUser(question)
         val byName = tools.associateBy { it.name }
@@ -172,6 +185,8 @@ class ClaudeBrain(private val store: SecureStore) {
    */
   suspend fun quick(system: String, text: String, maxTokens: Long = 600L, model: String = QUICK_MODEL): String =
       withContext(Dispatchers.IO) {
+        // In locale c'e' un solo modello: si usa quello per tutto.
+        if (store.isLocal) return@withContext local.quick(system, text, maxTokens)
         val params =
             MessageCreateParams.builder()
                 .model(model)
@@ -208,6 +223,9 @@ class ClaudeBrain(private val store: SecureStore) {
     }
     return b.build()
   }
+
+  /** Prova la connessione al server locale (dalle impostazioni). */
+  suspend fun testLocal(): String = withContext(Dispatchers.IO) { local.test() }
 
   private fun systemPrompt(where: String?): String {
     val now = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Lang.locale).format(Date())
@@ -295,8 +313,16 @@ class ClaudeBrain(private val store: SecureStore) {
       Date and time: $now.
       Phone location: $place.
     """
-        .trimIndent() + memorySection()
+        .trimIndent() + localNote() + memorySection()
   }
+
+  /** Con un modello locale non c'e' la ricerca web di Anthropic. */
+  private fun localNote(): String =
+      if (!store.isLocal) ""
+      else
+          "\n\nNote: web search is NOT available in this setup. For recent facts use the tools you " +
+              "have (meteo, notizie) or say honestly that you can't look it up. Always answer with plain " +
+              "text to be spoken, never JSON or code."
 
   private fun memorySection(): String {
     val block = runCatching { memoryBlock() }.getOrDefault("")

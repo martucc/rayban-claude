@@ -52,6 +52,32 @@ class SecureStore(context: Context) {
         .apply()
   }
 
+  /** "anthropic" (Claude, predefinito) oppure "openai" (server compatibile OpenAI: Ollama, LM Studio...). */
+  var provider: String
+    get() = prefs.getString(KEY_PROVIDER, null)?.takeIf { it == PROVIDER_OPENAI } ?: PROVIDER_ANTHROPIC
+    set(value) = prefs.edit().putString(KEY_PROVIDER, value).apply()
+
+  val isLocal: Boolean
+    get() = provider == PROVIDER_OPENAI
+
+  /** Indirizzo base del server compatibile OpenAI, es. http://192.168.1.10:11434/v1 */
+  var localUrl: String
+    get() = prefs.getString(KEY_LOCAL_URL, "") ?: ""
+    set(value) = prefs.edit().putString(KEY_LOCAL_URL, value.trim()).apply()
+
+  var localModel: String
+    get() = prefs.getString(KEY_LOCAL_MODEL, "") ?: ""
+    set(value) = prefs.edit().putString(KEY_LOCAL_MODEL, value.trim()).apply()
+
+  /** Chiave del server locale (facoltativa: Ollama non la chiede). */
+  var localKey: String?
+    get() = getSecret(KEY_LOCAL_KEY)
+    set(value) = putSecret(KEY_LOCAL_KEY, value)
+
+  /** Pronto a rispondere: chiave Anthropic, oppure indirizzo e modello del server locale. */
+  val isConfigured: Boolean
+    get() = if (isLocal) localUrl.isNotBlank() && localModel.isNotBlank() else apiKey != null
+
   var model: String
     get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
     set(value) = prefs.edit().putString(KEY_MODEL, value.trim().ifEmpty { DEFAULT_MODEL }).apply()
@@ -167,6 +193,12 @@ class SecureStore(context: Context) {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val KEY_API = "api_key_enc"
     private const val KEY_MODEL = "model"
+    private const val KEY_PROVIDER = "provider"
+    private const val KEY_LOCAL_URL = "local_url"
+    private const val KEY_LOCAL_MODEL = "local_model"
+    private const val KEY_LOCAL_KEY = "local_key_enc"
+    const val PROVIDER_ANTHROPIC = "anthropic"
+    const val PROVIDER_OPENAI = "openai"
     private const val KEY_EFFORT = "effort"
     private const val KEY_CONVO = "conversation_mode"
     private const val KEY_ELEVEN = "eleven_key_enc"

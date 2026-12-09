@@ -53,7 +53,7 @@ fun MainScreen(
     val ui by Assistant.ui.collectAsStateWithLifecycle()
     val glasses by Assistant.glasses.state.collectAsStateWithLifecycle()
     val profile by Assistant.profile.state.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(if (ui.hasApiKey) 0 else 3) }
+    var tab by rememberSaveable { mutableIntStateOf(if (ui.ready) 0 else 3) }
 
     Box(
         Modifier.fillMaxSize()

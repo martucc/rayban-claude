@@ -105,6 +105,8 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
 - An Android phone, **Android 12+, 64-bit ARM** (arm64-v8a).
 - **Your own Anthropic API key** from [console.anthropic.com](https://console.anthropic.com).
   Usage is billed to you by Anthropic, so set a low monthly spending limit.
+  Or, if you prefer, a **self-hosted model** (Ollama, LM Studio…): see
+  [Use a local model](#use-a-local-model-ollama-lm-studio).
 - **Developer Mode** enabled in the Meta AI app (third-party apps can't use the glasses' camera
   without it).
 
@@ -123,6 +125,39 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
 5. Tap the orb and talk, or turn on "Hey Claude" in Settings. Say "stop" to end.
 
 Updates install over the previous version and keep your settings and memory.
+
+## Use a local model (Ollama, LM Studio…)
+
+You can swap Claude for any server with an **OpenAI-compatible** chat API: Ollama, LM Studio,
+llama.cpp server, vLLM, LocalAI, OpenRouter and so on. No Anthropic key needed.
+
+1. Start the server so the phone can reach it. With Ollama on your PC:
+   `OLLAMA_HOST=0.0.0.0 ollama serve`, then `ollama pull gemma4:26b` (Gemma 4 26B A4B: tools
+   and vision in one model, a good fit for the glasses) or any model you like.
+   On LM Studio turn on "Serve on local network".
+2. In the app go to **Settings → Brain → Who answers → Local server** and fill in:
+   - **Server address**: the base URL ending in `/v1`, e.g. `http://192.168.1.10:11434/v1`
+     (Ollama) or `http://192.168.1.10:1234/v1` (LM Studio).
+   - **Model name**: exactly as the server lists it (`ollama list`).
+   - **API key**: only if your server wants one (Ollama doesn't).
+3. Tap **Save**, then **Test**.
+
+The phone has to reach the server: same Wi-Fi at home, or a VPN such as Tailscale when you're
+out. Plain `http://` is allowed for this.
+
+What changes compared to Claude:
+
+| | Claude | Local model |
+|---|---|---|
+| Chat, memory, personality | ✅ | ✅ (quality depends on the model) |
+| Phone actions (timers, messages, calls, weather, news, notes…) | ✅ | ✅ only if the model supports **tool calling** (e.g. Gemma 4, Qwen 3, Llama 3.1+, Mistral). If the server refuses tools, the app falls back to chat only. |
+| Seeing through the glasses camera | ✅ | ✅ only with a **vision** model (e.g. `gemma4`, `qwen3-vl`, `gemma3`). Otherwise the app says it can't see. |
+| Web search | ✅ | ❌ not available |
+| Reasoning effort setting | ✅ | ignored |
+
+Tips: small models (under ~7B) often call tools wrong or answer in the wrong language; 8B to 14B
+models with tool support work much better. "Thinking" output (`<think>…</think>`) is stripped
+before speaking. The first answer can be slow while the server loads the model in memory.
 
 ## Limitations
 

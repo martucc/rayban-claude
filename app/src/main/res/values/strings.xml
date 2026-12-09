@@ -339,4 +339,22 @@
     <string name="voice_remove_eleven">Remove ElevenLabs</string>
     <string name="voice_to_download">%1$s · download (%2$d MB, on Wi-Fi)</string>
     <string name="voice_try">Try the voice</string>
+    <!-- Local / OpenAI-compatible server -->
+    <string name="set_provider">Who answers</string>
+    <string name="set_provider_claude">Claude</string>
+    <string name="set_provider_local">Local server</string>
+    <string name="set_local_sub">Any OpenAI-compatible server: Ollama, LM Studio, llama.cpp, vLLM… The phone must reach it (same Wi-Fi, or VPN like Tailscale).</string>
+    <string name="set_local_url">Server address</string>
+    <string name="set_local_model">Model name</string>
+    <string name="set_local_key">API key (optional)</string>
+    <string name="set_local_key_hint">Leave empty for Ollama</string>
+    <string name="set_local_key_clear">Remove key</string>
+    <string name="set_local_test">Test</string>
+    <string name="set_local_testing">Testing…</string>
+    <string name="set_local_test_ok">It works! The model says: %1$s</string>
+    <string name="set_local_limits">Limits: no web search. Phone actions (timers, messages, weather…) need a model with tool calling, otherwise it just chats. To see through the glasses you need a vision model. Small models get things wrong more often.</string>
+    <string name="err_no_local">Set the local server address and model in Settings first.</string>
+    <string name="err_local_unreachable">I can\'t reach the local server at %1$s. Is it on, and on the same network?</string>
+    <string name="err_local_404">The server doesn\'t know the model \"%1$s\". Check the name (e.g. ollama list).</string>
+    <string name="err_local_status">The local server answered with error %1$d.</string>
 </resources>

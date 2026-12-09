@@ -338,4 +338,22 @@
     <string name="voice_remove_eleven">Quitar ElevenLabs</string>
     <string name="voice_to_download">%1$s · por descargar (%2$d MB, con Wi-Fi)</string>
     <string name="voice_try">Probar la voz</string>
+    <!-- Local / OpenAI-compatible server -->
+    <string name="set_provider">Quién responde</string>
+    <string name="set_provider_claude">Claude</string>
+    <string name="set_provider_local">Servidor local</string>
+    <string name="set_local_sub">Cualquier servidor compatible con OpenAI: Ollama, LM Studio, llama.cpp, vLLM… El móvil tiene que llegar a él (misma Wi-Fi o una VPN como Tailscale).</string>
+    <string name="set_local_url">Dirección del servidor</string>
+    <string name="set_local_model">Nombre del modelo</string>
+    <string name="set_local_key">Clave API (opcional)</string>
+    <string name="set_local_key_hint">Déjala vacía para Ollama</string>
+    <string name="set_local_key_clear">Quitar clave</string>
+    <string name="set_local_test">Probar</string>
+    <string name="set_local_testing">Probando…</string>
+    <string name="set_local_test_ok">¡Funciona! El modelo dice: %1$s</string>
+    <string name="set_local_limits">Límites: sin búsqueda web. Las acciones del móvil (temporizadores, mensajes, tiempo…) necesitan un modelo con tool calling; si no, solo charla. Para ver por las gafas hace falta un modelo con visión. Los modelos pequeños se equivocan más.</string>
+    <string name="err_no_local">Primero configura la dirección y el modelo del servidor local en Ajustes.</string>
+    <string name="err_local_unreachable">No llego al servidor local %1$s. ¿Está encendido y en la misma red?</string>
+    <string name="err_local_404">El servidor no conoce el modelo \"%1$s\". Revisa el nombre (p. ej. ollama list).</string>
+    <string name="err_local_status">El servidor local respondió con el error %1$d.</string>
 </resources>

@@ -98,4 +98,7 @@ dependencies {
   implementation(libs.commons.compress)
   implementation(libs.health.connect)
   testImplementation("junit:junit:4.13.2")
+  testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+  // org.json vero (quello di android.jar nei test e' solo uno stub).
+  testImplementation("org.json:json:20250517")
 }

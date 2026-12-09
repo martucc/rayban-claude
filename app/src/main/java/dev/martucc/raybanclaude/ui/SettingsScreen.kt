@@ -222,49 +222,64 @@ fun SettingsScreen(
     // ---------------------------------------------------------------- Claude
     SectionLabel(stringResource(R.string.sec_brain))
     Panel {
-      var key by remember { mutableStateOf("") }
-      Text(stringResource(R.string.set_api_key), style = MaterialTheme.typography.titleSmall)
-      Text(
-          if (ui.hasApiKey) stringResource(R.string.set_api_key_saved) else stringResource(R.string.set_api_key_needed),
-          style = MaterialTheme.typography.bodySmall,
-          color = if (ui.hasApiKey) Palette.Good else Palette.Warn,
-      )
-      Spacer(Modifier.height(8.dp))
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = key,
-            onValueChange = { key = it },
-            placeholder = { Text(if (ui.hasApiKey) stringResource(R.string.set_replace_key) else "sk-ant-…") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Button(
-            onClick = {
-              apply(ui, apiKey = key.trim())
-              key = ""
-            },
-            enabled = key.isNotBlank(),
-        ) {
-          Text(stringResource(R.string.action_save))
-        }
-      }
-      Divider()
-      Text(stringResource(R.string.set_model), style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.set_provider), style = MaterialTheme.typography.titleSmall)
       Spacer(Modifier.height(8.dp))
       Segmented(
-          listOf("claude-opus-5-5" to "Opus", "claude-sonnet-5-5" to "Sonnet", "claude-haiku-5-5" to "Haiku"),
-          ui.model,
-      ) {
-        apply(ui, model = it)
+          listOf(
+              SecureStore.PROVIDER_ANTHROPIC to stringResource(R.string.set_provider_claude),
+              SecureStore.PROVIDER_OPENAI to stringResource(R.string.set_provider_local),
+          ),
+          ui.provider,
+          Assistant::setProvider,
+      )
+      Divider()
+      if (ui.provider == SecureStore.PROVIDER_OPENAI) {
+        LocalServerPanel(ui)
+      } else {
+        var key by remember { mutableStateOf("") }
+        Text(stringResource(R.string.set_api_key), style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (ui.hasApiKey) stringResource(R.string.set_api_key_saved) else stringResource(R.string.set_api_key_needed),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (ui.hasApiKey) Palette.Good else Palette.Warn,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          OutlinedTextField(
+              value = key,
+              onValueChange = { key = it },
+              placeholder = { Text(if (ui.hasApiKey) stringResource(R.string.set_replace_key) else "sk-ant-…") },
+              singleLine = true,
+              visualTransformation = PasswordVisualTransformation(),
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.weight(1f),
+          )
+          Spacer(Modifier.width(8.dp))
+          Button(
+              onClick = {
+                apply(ui, apiKey = key.trim())
+                key = ""
+              },
+              enabled = key.isNotBlank(),
+          ) {
+            Text(stringResource(R.string.action_save))
+          }
+        }
+        Divider()
+        Text(stringResource(R.string.set_model), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        Segmented(
+            listOf("claude-opus-5-5" to "Opus", "claude-sonnet-5-5" to "Sonnet", "claude-haiku-5-5" to "Haiku"),
+            ui.model,
+        ) {
+          apply(ui, model = it)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(stringResource(R.string.set_effort), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.set_effort_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+        Spacer(Modifier.height(8.dp))
+        Segmented(listOf("low" to stringResource(R.string.opt_fast), "medium" to stringResource(R.string.opt_medium), "high" to stringResource(R.string.opt_deep)), ui.effort) { apply(ui, effort = it) }
       }
-      Spacer(Modifier.height(14.dp))
-      Text(stringResource(R.string.set_effort), style = MaterialTheme.typography.titleSmall)
-      Text(stringResource(R.string.set_effort_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
-      Spacer(Modifier.height(8.dp))
-      Segmented(listOf("low" to stringResource(R.string.opt_fast), "medium" to stringResource(R.string.opt_medium), "high" to stringResource(R.string.opt_deep)), ui.effort) { apply(ui, effort = it) }
     }
 
     // ---------------------------------------------------------------- Permessi
@@ -282,6 +297,85 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
     )
   }
+}
+
+/** Server compatibile OpenAI (Ollama, LM Studio, llama.cpp...): indirizzo, modello, chiave facoltativa. */
+@Composable
+private fun LocalServerPanel(ui: Assistant.UiState) {
+  var url by remember(ui.localUrl) { mutableStateOf(ui.localUrl) }
+  var model by remember(ui.localModel) { mutableStateOf(ui.localModel) }
+  var key by remember { mutableStateOf("") }
+  var testing by remember { mutableStateOf(false) }
+  var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+  val changed = url.trim() != ui.localUrl || model.trim() != ui.localModel || key.isNotBlank()
+
+  Text(stringResource(R.string.set_local_sub), style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+  Spacer(Modifier.height(10.dp))
+  OutlinedTextField(
+      value = url,
+      onValueChange = { url = it },
+      label = { Text(stringResource(R.string.set_local_url)) },
+      placeholder = { Text("http://192.168.1.10:11434/v1") },
+      singleLine = true,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth(),
+  )
+  Spacer(Modifier.height(8.dp))
+  OutlinedTextField(
+      value = model,
+      onValueChange = { model = it },
+      label = { Text(stringResource(R.string.set_local_model)) },
+      placeholder = { Text("gemma4:26b") },
+      singleLine = true,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth(),
+  )
+  Spacer(Modifier.height(8.dp))
+  OutlinedTextField(
+      value = key,
+      onValueChange = { key = it },
+      label = { Text(stringResource(R.string.set_local_key)) },
+      placeholder = { Text(if (ui.hasLocalKey) stringResource(R.string.set_replace_key) else stringResource(R.string.set_local_key_hint)) },
+      singleLine = true,
+      visualTransformation = PasswordVisualTransformation(),
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth(),
+  )
+  Spacer(Modifier.height(10.dp))
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Button(
+        onClick = {
+          Assistant.saveLocal(url, model, key.trim().ifEmpty { null })
+          key = ""
+          result = null
+        },
+        enabled = changed && url.isNotBlank() && model.isNotBlank(),
+    ) {
+      Text(stringResource(R.string.action_save))
+    }
+    OutlinedButton(
+        onClick = {
+          testing = true
+          result = null
+          Assistant.testLocal { ok, msg ->
+            testing = false
+            result = ok to msg
+          }
+        },
+        enabled = !testing && !changed && ui.ready,
+    ) {
+      Text(if (testing) stringResource(R.string.set_local_testing) else stringResource(R.string.set_local_test))
+    }
+    if (ui.hasLocalKey) {
+      TextButton(onClick = { Assistant.saveLocal(url, model, "") }) { Text(stringResource(R.string.set_local_key_clear)) }
+    }
+  }
+  result?.let { (ok, msg) ->
+    Spacer(Modifier.height(6.dp))
+    Text(msg, style = MaterialTheme.typography.bodySmall, color = if (ok) Palette.Good else Palette.Warn)
+  }
+  Spacer(Modifier.height(10.dp))
+  Text(stringResource(R.string.set_local_limits), style = MaterialTheme.typography.bodySmall, color = Palette.TextFaint)
 }
 
 @Composable

@@ -97,7 +97,7 @@ fun HomeScreen(
         }
       }
       when {
-        !ui.hasApiKey ->
+        !ui.ready ->
             ActionBanner(stringResource(R.string.home_no_key), stringResource(R.string.home_no_key_sub), stringResource(R.string.action_open), onOpenSettings)
         glasses.registration != RegistrationState.REGISTERED && glasses.registration != RegistrationState.REGISTERING ->
             ActionBanner(

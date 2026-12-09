@@ -39,7 +39,7 @@ class ScreensSnapshotTest {
   private val pad = PaddingValues(top = 32.dp, bottom = 80.dp)
 
   private val base =
-      Assistant.UiState(hasApiKey = true, wakeEnabled = true, piperReady = true, status = "Say \"Hey Claude\"")
+      Assistant.UiState(hasApiKey = true, ready = true, wakeEnabled = true, piperReady = true, status = "Say \"Hey Claude\"")
 
   @Test
   fun homeEmpty() = shot { HomeScreen(base.copy(phase = Phase.WAITING_WAKE), glasses, pad, {}, {}) }

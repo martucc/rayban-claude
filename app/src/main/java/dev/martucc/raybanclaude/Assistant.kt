@@ -55,6 +55,12 @@ object Assistant {
       val partial: String = "",
       val history: List<Exchange> = emptyList(),
       val hasApiKey: Boolean = false,
+      /** Pronto a rispondere (chiave Anthropic, oppure server locale configurato). */
+      val ready: Boolean = false,
+      val provider: String = SecureStore.PROVIDER_ANTHROPIC,
+      val localUrl: String = "",
+      val localModel: String = "",
+      val hasLocalKey: Boolean = false,
       val hasElevenKey: Boolean = false,
       val conversationMode: Boolean = true,
       val wakeEnabled: Boolean = false,
@@ -220,6 +226,11 @@ object Assistant {
       _ui.update {
         it.copy(
             hasApiKey = store.apiKey != null,
+            ready = store.isConfigured,
+            provider = store.provider,
+            localUrl = store.localUrl,
+            localModel = store.localModel,
+            hasLocalKey = store.localKey != null,
             hasElevenKey = store.elevenKey != null,
             conversationMode = store.conversationMode,
             wakeEnabled = store.wakeWordEnabled,
@@ -298,6 +309,49 @@ object Assistant {
     refreshSettings()
     prepareVoice()
   }
+
+  /** Sceglie il cervello: Claude (Anthropic) o un server compatibile OpenAI (Ollama...). */
+  fun setProvider(provider: String) {
+    store.provider = provider
+    brain.resetConversation()
+    refreshSettings()
+  }
+
+  /** Salva il server locale; [key] null = lascia com'e', "" = cancella. */
+  fun saveLocal(url: String, model: String, key: String?) {
+    store.localUrl = url
+    store.localModel = model
+    if (key != null) store.localKey = key
+    brain.resetConversation()
+    refreshSettings()
+  }
+
+  /** Prova il server locale e passa il risultato a [done] (testo da mostrare). */
+  fun testLocal(done: (ok: Boolean, message: String) -> Unit) {
+    scope.launch {
+      val result =
+          try {
+            val reply = brain.testLocal()
+            true to Lang.str(R.string.set_local_test_ok, reply.take(120))
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.w(TAG, "local test", e)
+            false to localError(e)
+          }
+      done(result.first, result.second)
+    }
+  }
+
+  private fun localError(e: Exception): String =
+      when (e) {
+        is LocalLlmException ->
+            if (e.status == 401 || e.status == 403) Lang.str(R.string.err_api_key)
+            else if (e.status == 404) Lang.str(R.string.err_local_404, store.localModel)
+            else Lang.str(R.string.err_local_status, e.status)
+        is java.io.IOException -> Lang.str(R.string.err_local_unreachable, store.localUrl)
+        else -> Lang.str(R.string.err_wrong, e.message ?: "")
+      }
 
   fun setIdleListen(mode: String) {
     store.idleListen = mode
@@ -712,8 +766,8 @@ object Assistant {
   // ---------- Conversazione ----------
 
   private suspend fun conversation(maxSilentRounds: Int = 2) {
-    if (store.apiKey == null) {
-      _ui.update { it.copy(error = Lang.str(R.string.err_no_key)) }
+    if (!store.isConfigured) {
+      _ui.update { it.copy(error = Lang.str(if (store.isLocal) R.string.err_no_local else R.string.err_no_key)) }
       return
     }
     try {
@@ -785,6 +839,11 @@ object Assistant {
           brain.ask(prompt, toolbox.all(), where) { s -> _ui.update { it.copy(status = s) } }
         } catch (e: CancellationException) {
           throw e
+        } catch (e: LocalLlmException) {
+          Log.e(TAG, "local API error", e)
+          localError(e)
+        } catch (e: java.io.IOException) {
+          if (store.isLocal) localError(e) else Lang.str(R.string.err_offline)
         } catch (e: UnauthorizedException) {
           Lang.str(R.string.err_api_key)
         } catch (e: RateLimitException) {

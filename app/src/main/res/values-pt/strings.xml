@@ -338,4 +338,22 @@
     <string name="voice_remove_eleven">Remover ElevenLabs</string>
     <string name="voice_to_download">%1$s · por transferir (%2$d MB, em Wi-Fi)</string>
     <string name="voice_try">Experimentar a voz</string>
+    <!-- Local / OpenAI-compatible server -->
+    <string name="set_provider">Quem responde</string>
+    <string name="set_provider_claude">Claude</string>
+    <string name="set_provider_local">Servidor local</string>
+    <string name="set_local_sub">Qualquer servidor compatível com OpenAI: Ollama, LM Studio, llama.cpp, vLLM… O telemóvel tem de o alcançar (mesma Wi-Fi ou uma VPN como o Tailscale).</string>
+    <string name="set_local_url">Endereço do servidor</string>
+    <string name="set_local_model">Nome do modelo</string>
+    <string name="set_local_key">Chave API (opcional)</string>
+    <string name="set_local_key_hint">Deixa vazio para o Ollama</string>
+    <string name="set_local_key_clear">Remover chave</string>
+    <string name="set_local_test">Testar</string>
+    <string name="set_local_testing">A testar…</string>
+    <string name="set_local_test_ok">Funciona! O modelo diz: %1$s</string>
+    <string name="set_local_limits">Limites: sem pesquisa na web. As ações no telemóvel (temporizadores, mensagens, tempo…) precisam de um modelo com tool calling; caso contrário só conversa. Para ver pelos óculos é preciso um modelo com visão. Modelos pequenos erram mais.</string>
+    <string name="err_no_local">Primeiro define o endereço e o modelo do servidor local nas Definições.</string>
+    <string name="err_local_unreachable">Não consigo chegar ao servidor local %1$s. Está ligado e na mesma rede?</string>
+    <string name="err_local_404">O servidor não conhece o modelo \"%1$s\". Verifica o nome (ex. ollama list).</string>
+    <string name="err_local_status">O servidor local respondeu com o erro %1$d.</string>
 </resources>
