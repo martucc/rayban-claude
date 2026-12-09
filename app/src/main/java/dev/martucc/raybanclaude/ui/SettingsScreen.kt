@@ -109,15 +109,28 @@ fun SettingsScreen(
           Assistant::setWakeEnabled,
       )
       Divider()
+      Text("Sensibilità di \"Hey Claude\"", style = MaterialTheme.typography.titleSmall)
+      Text(
+          when (ui.wakeSensitivity) {
+            "bassa" -> "Scatta solo se lo dici chiaro e da solo."
+            "alta" -> "Ti sente anche da lontano, ma a volte parte per sbaglio."
+            else -> "Equilibrata: \"Hey Claude\" detto da solo, non in mezzo a un discorso."
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = Palette.TextDim,
+      )
+      Spacer(Modifier.height(8.dp))
+      Segmented(listOf("bassa" to "Bassa", "normale" to "Normale", "alta" to "Alta"), ui.wakeSensitivity, Assistant::setWakeSensitivity)
+      Divider()
       ToggleRow(
           "Ascolto tramite Meta (sperimentale)",
           "Sento \"Hey Claude\" col riconoscimento degli occhiali. Mentre ascolto così gli occhiali sono occupati: touchpad, tasto foto/video e \"Hey Meta\" non rispondono. Con musica o video in corso lo spengo da solo.",
           ui.metaSpeech,
           Assistant::setMetaSpeech,
       )
-      if (!ui.metaSpeech || ui.musicWake == SecureStore.MUSIC_WAKE_GLASSES) {
+      run {
       Divider()
-      Text(if (ui.metaSpeech) "Se l'ascolto Meta non funziona, con la musica" else "Con la musica accesa", style = MaterialTheme.typography.titleSmall)
+      Text("Con la musica accesa", style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.musicWake) {
             SecureStore.MUSIC_WAKE_PHONE ->
