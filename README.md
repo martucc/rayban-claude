@@ -19,6 +19,11 @@
   <b><a href="../../issues/new/choose">Report a bug</a></b>
 </p>
 
+<p align="center">
+  <a href="https://github.com/martucc/rayban-claude/releases/latest/download/ClaudeGlasses.apk"><img src="https://img.shields.io/badge/Download%20APK-Android%2012%2B-D97757?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" height="44"></a>
+  <br><sub>Open this page on your phone and tap the button. <a href="#install">Setup takes 2 minutes.</a></sub>
+</p>
+
 ---
 
 **Claude Glasses** puts Claude inside your Ray-Ban Meta glasses. Say *"Hey Claude"*, talk through
@@ -109,8 +114,10 @@ glasses ◀──BT── voice (Android TTS / neural voice on the phone)
    monthly spending limit.
 2. **Meta Developer Mode**: in the Meta AI app go to Settings → App info, tap the version number
    several times until Developer Mode appears, then turn it on.
-3. **APK**: on your phone open the [latest release](../../releases/latest), download
-   `ClaudeGlasses-N.apk` and install it (allow your browser to install unknown apps).
+3. **APK**: on your phone tap
+   [**Download APK**](https://github.com/martucc/rayban-claude/releases/latest/download/ClaudeGlasses.apk)
+   and open the file (allow your browser to install unknown apps). All versions are in
+   [Releases](../../releases).
 4. Open **Claude Glasses**, paste your API key, tap **Connect glasses** (Meta AI opens, confirm),
    then **Allow camera**.
 5. Tap the orb and talk, or turn on "Hey Claude" in Settings. Say "stop" to end.
