@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.RegistrationState
 import dev.martucc.raybanclaude.Assistant
 import dev.martucc.raybanclaude.Assistant.Phase
@@ -134,8 +133,7 @@ private fun Header(ui: Assistant.UiState, glasses: GlassesManager.State) {
         val glassesOk = glasses.registration == RegistrationState.REGISTERED && glasses.hasDevice
         StatusChip(
             when {
-              glasses.session == DeviceSessionState.STARTED -> "Occhiali pronti"
-              glassesOk -> "Occhiali"
+              glassesOk -> "Occhiali pronti"
               glasses.registration == RegistrationState.REGISTERED -> "Occhiali spenti"
               else -> "Occhiali scollegati"
             },
