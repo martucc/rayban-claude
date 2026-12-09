@@ -1,29 +1,59 @@
-# Claude Glasses
+<p align="center">
+  <img src="docs/cover.png" alt="Claude Glasses: Claude inside your Ray-Ban Meta" width="100%">
+</p>
 
-**Claude inside your Ray-Ban Meta glasses, on Android.**
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/martucc/rayban-claude?label=download&color=D97757" alt="Latest release"></a>
+  <a href="../../actions/workflows/build-apk.yml"><img src="https://img.shields.io/github/actions/workflow/status/martucc/rayban-claude/build-apk.yml?branch=main&label=build" alt="Build"></a>
+  <img src="https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white" alt="Android 12+">
+  <img src="https://img.shields.io/badge/languages-EN%20%C2%B7%20IT%20%C2%B7%20ES%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20PT-8FB3E8" alt="Languages">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://www.paypal.me/nicolomartuccio"><img src="https://img.shields.io/badge/donate-PayPal-00457C?logo=paypal&logoColor=white" alt="Donate with PayPal"></a>
+</p>
 
-Say "Hey Claude" (or tap a button), talk through the glasses' microphone and hear Claude answer
-through their speakers. When your question is about what you're looking at ("what's this?",
-"read this to me", "translate the menu"), Claude takes a photo with the glasses' camera on its own
-and looks at it. It can also use your phone: calls, messages, maps, music, timers, reminders,
-calendar, weather, news and more.
+<p align="center">
+  <b><a href="#install">Install</a></b> ·
+  <b><a href="#what-it-does">Features</a></b> ·
+  <b><a href="#screenshots">Screenshots</a></b> ·
+  <b><a href="#contributing">Contribute</a></b> ·
+  <b><a href="../../issues/new/choose">Report a bug</a></b>
+</p>
 
-It's a personal side project, not an official Meta or Anthropic product. Everything runs on your
-phone and talks directly to the Anthropic API with **your own API key**. There is no server in
-between.
+---
 
-> **Languages:** English, Italiano, Español, Français, Deutsch and Português. The app follows
-> your phone's language (or the per-app language in Android settings) and falls back to English.
-> Claude answers, listens and speaks in that language too. Want another one? See
-> [Contributing](#contributing).
+**Claude Glasses** puts Claude inside your Ray-Ban Meta glasses. Say *"Hey Claude"*, talk through
+the glasses' microphone and hear the answer in their speakers. Ask about what you're looking at and
+Claude takes a photo with the glasses' camera and looks for itself. It can also use your phone:
+calls, messages, maps, music, timers, reminders, calendar, weather and news.
+
+Everything runs on your phone and talks straight to the Anthropic API with **your own API key**.
+No server in between, no account to create, your memory stays on the device.
+
+> [!NOTE]
+> A community side project, **not affiliated with Meta or Anthropic**. Ray-Ban Meta third-party
+> access needs Developer Mode in the Meta AI app.
+
+### Try saying
+
+| 👓 Vision | 📱 Phone | 🧠 Memory |
+| --- | --- | --- |
+| *"What's in front of me?"* | *"Call mom"* | *"My name is Alex"* |
+| *"Translate this menu"* | *"Text Luke I'm 10 minutes late"* | *"Remember I lent the drill to Luke"* |
+| *"How many calories is this?"* | *"Take me home"* | *"Where did I park?"* |
+| *"Save this receipt"* | *"Timer 10 minutes for the pasta"* | *"Good morning"* (daily briefing) |
+
+**Languages:** English, Italiano, Español, Français, Deutsch, Português. The app follows your
+phone's language (or the per-app language in Android settings) and falls back to English; Claude
+listens, answers and speaks in that language too.
 
 ## Screenshots
+
+<p align="center"><sub>Rendered automatically by CI from the real UI code.</sub></p>
 
 | Talk | Conversation | What I can do | Memory | Settings |
 | --- | --- | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/martucc/rayban-claude/ui-shots/dev.martucc.raybanclaude.ui_ScreensSnapshotTest_homeEmpty.png" width="160"> | <img src="https://raw.githubusercontent.com/martucc/rayban-claude/ui-shots/dev.martucc.raybanclaude.ui_ScreensSnapshotTest_homeConversation.png" width="160"> | <img src="https://raw.githubusercontent.com/martucc/rayban-claude/ui-shots/dev.martucc.raybanclaude.ui_ScreensSnapshotTest_guide.png" width="160"> | <img src="https://raw.githubusercontent.com/martucc/rayban-claude/ui-shots/dev.martucc.raybanclaude.ui_ScreensSnapshotTest_memory.png" width="160"> | <img src="https://raw.githubusercontent.com/martucc/rayban-claude/ui-shots/dev.martucc.raybanclaude.ui_ScreensSnapshotTest_settings.png" width="160"> |
 
-(The screenshots are rendered automatically by CI from the real UI code.)
 
 ## What it does
 
@@ -130,8 +160,11 @@ Good places to start:
 
 ## Support the project
 
-If Claude Glasses is useful to you and you want to help me keep working on it, you can donate on
-[PayPal](https://www.paypal.me/nicolomartuccio). Thank you!
+If Claude Glasses is useful to you, a donation helps me keep working on it:
+
+<a href="https://www.paypal.me/nicolomartuccio"><img src="https://img.shields.io/badge/Donate%20with-PayPal-00457C?logo=paypal&logoColor=white&style=for-the-badge" alt="Donate with PayPal"></a>
+
+A ⭐ on the repo helps too. Thank you!
 
 ## Disclaimer
 
