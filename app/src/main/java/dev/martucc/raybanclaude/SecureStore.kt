@@ -104,6 +104,11 @@ class SecureStore(context: Context) {
     get() = prefs.getString(KEY_CHIME, null)?.takeIf { id -> Chime.STYLES.any { it.id == id } } ?: Chime.DEFAULT
     set(value) = prefs.edit().putString(KEY_CHIME, value).apply()
 
+  /** Sensibilita' di "Hey Claude": bassa, normale, alta. */
+  var wakeSensitivity: String
+    get() = prefs.getString("wake_sensitivity", null)?.takeIf { it in listOf("bassa", "normale", "alta") } ?: "normale"
+    set(value) = prefs.edit().putString("wake_sensitivity", value).apply()
+
   /** Legge ad alta voce negli occhiali i messaggi che arrivano (WhatsApp, SMS...). */
   var readMessages: Boolean
     get() = prefs.getBoolean(KEY_READ_MSG, true)
