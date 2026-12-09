@@ -104,6 +104,15 @@ class SecureStore(context: Context) {
     get() = prefs.getString(KEY_CHIME, null)?.takeIf { id -> Chime.STYLES.any { it.id == id } } ?: Chime.DEFAULT
     set(value) = prefs.edit().putString(KEY_CHIME, value).apply()
 
+  /**
+   * Come ascolto quando non c'e' musica: "tocco" = microfono del telefono + tocco sugli occhiali
+   * (gli occhiali restano liberi per foto e video), "sempre" = microfono degli occhiali sempre
+   * aperto (canale "chiamata": Meta blocca i video finche' e' aperto).
+   */
+  var idleListen: String
+    get() = prefs.getString("idle_listen", null)?.takeIf { it == "tocco" || it == "sempre" } ?: "tocco"
+    set(value) = prefs.edit().putString("idle_listen", value).apply()
+
   /** Sensibilita' di "Hey Claude": bassa, normale, alta. */
   var wakeSensitivity: String
     get() = prefs.getString("wake_sensitivity", null)?.takeIf { it in listOf("bassa", "normale", "alta") } ?: "normale"

@@ -109,6 +109,18 @@ fun SettingsScreen(
           Assistant::setWakeEnabled,
       )
       Divider()
+      Text("Quando non c'è musica", style = MaterialTheme.typography.titleSmall)
+      Text(
+          if (ui.idleListen == "tocco")
+              "Mi chiami con un tocco sugli occhiali o con \"Hey Claude\" vicino al telefono. Foto, video e \"Hey Meta\" degli occhiali funzionano."
+          else
+              "Ti sento sempre dal microfono degli occhiali, ma finché ascolto Meta blocca foto e video degli occhiali.",
+          style = MaterialTheme.typography.bodySmall,
+          color = Palette.TextDim,
+      )
+      Spacer(Modifier.height(8.dp))
+      Segmented(listOf("tocco" to "Tocco + telefono", "sempre" to "Occhiali sempre"), ui.idleListen, Assistant::setIdleListen)
+      Divider()
       Text("Sensibilità di \"Hey Claude\"", style = MaterialTheme.typography.titleSmall)
       Text(
           when (ui.wakeSensitivity) {
