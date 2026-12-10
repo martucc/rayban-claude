@@ -38,6 +38,11 @@ No server in between, no account to create, your memory stays on the device.
 > A community side project, **not affiliated with Meta or Anthropic**. Ray-Ban Meta third-party
 > access needs Developer Mode in the Meta AI app.
 
+> [!IMPORTANT]
+> **Built with AI.** Most of the code and docs in this repo were written with heavy help from
+> Claude, with me directing, reviewing and testing it on my own glasses. See
+> [About this project](#about-this-project).
+
 ### Try saying
 
 | 👓 Vision | 📱 Phone | 🧠 Memory |
@@ -200,9 +205,17 @@ Good places to start:
 - **Wake word**: better accuracy, fewer false triggers.
 - **Tap-to-talk** using the glasses' touchpad events (`mwdat-inputs`).
 
+## About this project
+
+Claude Glasses is a hobby project built with heavy help from Claude (fitting, given what the app
+does). I decide what to build, review the changes and test every build on my own Ray-Ban Meta;
+Claude writes most of the code and documentation. If you spot something that looks off, please
+[open an issue](../../issues/new/choose).
+
 ## Support the project
 
-If Claude Glasses is useful to you, a donation helps me keep working on it:
+The app is free and open source (MIT), and always will be. Donations are completely optional.
+If Claude Glasses is useful to you and you want to say thanks:
 
 <a href="https://www.paypal.me/nicolomartuccio"><img src="https://img.shields.io/badge/Donate%20with-PayPal-00457C?logo=paypal&logoColor=white&style=for-the-badge" alt="Donate with PayPal"></a>
 
