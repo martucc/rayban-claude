@@ -4,6 +4,7 @@ import android.util.Base64
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
+import com.anthropic.errors.BadRequestException
 import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaBase64ImageSource
 import com.anthropic.models.beta.messages.BetaContentBlockParam
@@ -41,6 +42,12 @@ class ClaudeBrain(private val store: SecureStore) {
   private var clientKey: String? = null
   private val history = mutableListOf<BetaMessageParam>()
   private var lastActivity = 0L
+  /**
+   * System prompt congelato per tutta la conversazione. Contiene ora e posizione: se cambiasse
+   * a ogni richiesta, i thinking block firmati gia' in history verrebbero rifiutati dall'API
+   * ("Invalid signature in thinking block", issue #23). Si rigenera solo a conversazione nuova.
+   */
+  private var convSystem: String? = null
   private val turns = mutableListOf<Mind.Turn>()
   private val local =
       LocalBrain(
@@ -64,6 +71,7 @@ class ClaudeBrain(private val store: SecureStore) {
 
   fun resetConversation() {
     history.clear()
+    convSystem = null
     local.reset()
     flushTurns()
   }
@@ -99,9 +107,23 @@ class ClaudeBrain(private val store: SecureStore) {
 
         history += BetaMessageParam.ofUser(question)
         val byName = tools.associateBy { it.name }
+        var recovered = false
 
         repeat(MAX_STEPS) {
-          val response = c.beta().messages().create(buildParams(where, tools))
+          val response =
+              try {
+                c.beta().messages().create(buildParams(where, tools))
+              } catch (e: BadRequestException) {
+                // Rete di sicurezza: se la history ha thinking block non piu' validi, invece di
+                // restare bloccati per sempre si riparte da zero con la sola domanda attuale.
+                if (recovered || e.message?.contains("thinking block", ignoreCase = true) != true) throw e
+                Log.w(TAG, "thinking block rifiutato, riparto con conversazione pulita", e)
+                recovered = true
+                history.clear()
+                convSystem = null
+                history += BetaMessageParam.ofUser(question)
+                c.beta().messages().create(buildParams(where, tools))
+              }
           // Rimanda indietro la risposta completa (thinking incluso), senza modificarla.
           history += response.toParam()
 
@@ -210,7 +232,7 @@ class ClaudeBrain(private val store: SecureStore) {
         MessageCreateParams.builder()
             .model(model)
             .maxTokens(4096L)
-            .system(systemPrompt(where))
+            .system(convSystem ?: systemPrompt(where).also { convSystem = it })
             .outputConfig(
                 BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(store.effort)).build()
             )
